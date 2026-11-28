@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, onConnection, type Health } from "@/lib/api";
 import { cls } from "@/lib/format";
+import { resetRunner } from "@/lib/runner";
 
 const NAV = [
   { href: "/", label: "Run Invoice", icon: ScanLine },
@@ -60,6 +61,7 @@ export default function Sidebar() {
     setResetMsg(null);
     try {
       await api.resetDemo();
+      resetRunner();
       window.dispatchEvent(new Event(RESET_EVENT));
       setResetMsg("Demo state restored");
       router.push("/");

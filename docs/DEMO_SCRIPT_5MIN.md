@@ -175,6 +175,16 @@ after the scripted sequence; none of them depends on the others.
 | "Tax might be embedded" | **GST-Inclusive** | Step 3: *Tax ₹51,840.00 (embedded, 18.00%)*; total reconciles without adding tax twice |
 | "All by email … no invoice number, no date" | **Email: No Invoice # / Date** | The pink *Received by email from billing@cobaltcloud.example* badge, MISSING_FIELDS naming both fields, and the drafted reissue email |
 
+### Live extras
+
+1. **Teach and re-run** (use after Reset Demo State): click **Freight Variance**, read the amber *+₹4,800.00
+   freight variance* in the reconciliation table, type `Allow up to ₹6,000 freight variance for this vendor`,
+   click **Save rule**, then **Re-run Invoice with New Policy**. It flips to APPROVED.
+2. **Prove it is live:** Ledger → **+ Add Vendor** → **+ Create PO** → **Download a matching test invoice** →
+   drop that PDF on Run Invoice. It approves and the new PO closes.
+3. **Batch:** drop up to five PDFs from `test_invoices/` at once.
+4. **Hand-off to finance:** Dashboard → **Export Approved for ERP (CSV)**.
+
 Open **Process Map** when they ask "walk me through your design": it shows the six stages, which steps are AI
 and which are code, the edge cases, and the assumptions, all on one screen.
 
@@ -185,6 +195,7 @@ and which are code, the edge cases, and the assumptions, all on one screen.
 | Symptom | What to say / do |
 |---|---|
 | Amber "Waking up the backend" banner | "The free server was asleep; it retries on its own." Wait; it clears in under a minute. |
+| An upload is rejected as **UNKNOWN_VENDOR** | Expected for vendors not in the master. Add the vendor and a PO in the Ledger. |
 | A sample shows **REJECTED · DUPLICATE_INVOICE** | You ran it twice. Click **Reset Demo State** and restart the sequence. |
 | Freight Follow-up shows **NEEDS REVIEW** | The rule wasn't saved (check **Learned Policies**), or Reset was clicked after teaching it. |
 | Pipeline badge says **Polling fallback** | "The live stream dropped, so it switched to polling; same result." (Fallback exists; not yet seen on a real network.) |

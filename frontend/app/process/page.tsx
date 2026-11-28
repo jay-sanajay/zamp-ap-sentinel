@@ -44,7 +44,7 @@ const STAGES: Stage[] = [
     name: "PO match & policy",
     who: "AI + Code",
     does: "Uses the printed PO, or asks Gemini to pick from the vendor's open POs (the choice is verified against that list). Then checks split-PO balance, price and freight variance, and applies learned policy rules.",
-    checks: ["Cumulative billing ≤ PO total + min(2%, ₹8,000)", "Bundled lines accepted only if they equal the PO value", "Only the net-of-tax amount consumes the PO", "Closed PO: hard stop; expired PO: review"],
+    checks: ["Cumulative billing ≤ PO total + min(2%, ₹8,000)", "Billing more units than the PO ordered goes to review", "Bundled lines accepted only if they equal the PO value", "Only the net-of-tax amount consumes the PO", "Closed PO: hard stop; expired PO: review"],
   },
   {
     n: 6,

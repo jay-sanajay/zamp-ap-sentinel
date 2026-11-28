@@ -64,9 +64,9 @@ export default function DecisionCard({ complete, run }: { complete: CompleteEven
           <p className="mt-3 max-w-4xl text-[15px] leading-relaxed text-slate-700">{summary}</p>
           {violations.some((v) => v.code === "UNKNOWN_VENDOR") && (
             <p className="mt-2 max-w-4xl rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              Expected for your own PDFs: this vendor is not in the demo vendor master (Apex Industrial, BlueRiver
-              Logistics, Cobalt Cloud, Northfield Office Interiors, and the suspended Meridian Trade Partners), so the system refuses to pay it. In production the vendor
-              master syncs from the ERP. Use the Quick Demo Samples to see approvals and reviews.
+              Expected for an unlisted vendor: the system refuses to pay anyone who is not in the vendor master. Add the
+              vendor and a PO in the Procurement Ledger, then upload the invoice again. In production the vendor master
+              syncs from the ERP.
             </p>
           )}
           {violations.length > 0 && (

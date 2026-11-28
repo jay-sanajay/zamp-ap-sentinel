@@ -1,7 +1,8 @@
 "use client";
 
-import { Building2, ChevronRight, FileSpreadsheet, Receipt, RefreshCw } from "lucide-react";
+import { Building2, CheckCircle2, ChevronRight, Download, FileSpreadsheet, Plus, Receipt, RefreshCw } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { PoModal, VendorModal } from "@/components/LedgerModals";
 import { RESET_EVENT } from "@/components/Sidebar";
 import { Button, Card, CardHeader, ErrorNote, PageHeader, StatusPill } from "@/components/ui";
 import { api, type PurchaseOrder, type Vendor } from "@/lib/api";
@@ -37,6 +38,9 @@ export default function Ledger() {
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [modal, setModal] = useState<"vendor" | "po" | null>(null);
+  const [added, setAdded] = useState<{ message: string; po?: string } | null>(null);
+  const closeModal = useCallback(() => setModal(null), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,8 +58,13 @@ export default function Ledger() {
 
   useEffect(() => {
     load();
-    window.addEventListener(RESET_EVENT, load);
-    return () => window.removeEventListener(RESET_EVENT, load);
+    const onReset = () => {
+      setAdded(null);
+      setModal(null);
+      load();
+    };
+    window.addEventListener(RESET_EVENT, onReset);
+    return () => window.removeEventListener(RESET_EVENT, onReset);
   }, [load]);
 
   return (
@@ -64,7 +73,13 @@ export default function Ledger() {
         title="Procurement Ledger"
         subtitle="Live PO balances (every approval draws down atomically) and the approved vendor master."
         right={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="primary" onClick={() => setModal("vendor")}>
+              <Plus className="h-4 w-4" /> Add Vendor
+            </Button>
+            <Button variant="primary" onClick={() => setModal("po")} disabled={vendors.length === 0}>
+              <Plus className="h-4 w-4" /> Create PO
+            </Button>
             <Button onClick={() => downloadPoCsv(pos)} disabled={pos.length === 0}>
               <FileSpreadsheet className="h-4 w-4" /> PO dataset (CSV)
             </Button>
@@ -75,6 +90,42 @@ export default function Ledger() {
         }
       />
       <ErrorNote message={error} />
+      {added && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {added.message}
+          {added.po && (
+            <a
+              href={api.sampleInvoiceUrl(added.po)}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-medium ring-1 ring-inset ring-emerald-300 hover:bg-emerald-100"
+            >
+              <Download className="h-3.5 w-3.5" /> Download a matching test invoice (PDF)
+            </a>
+          )}
+        </div>
+      )}
+      {modal === "vendor" && (
+        <VendorModal
+          onClose={closeModal}
+          onCreated={(v) => {
+            setModal(null);
+            setAdded({ message: `Vendor ${v.legal_name} added. Create a PO for it next.` });
+            load();
+          }}
+        />
+      )}
+      {modal === "po" && (
+        <PoModal
+          vendors={vendors}
+          existing={pos.map((p) => p.po_number)}
+          onClose={closeModal}
+          onCreated={(po) => {
+            setModal(null);
+            setAdded({ message: `${po.po_number} created for ${po.vendor.legal_name} (${money(po.total_amount, po.currency)}).`, po: po.po_number });
+            load();
+          }}
+        />
+      )}
 
       <Card>
         <CardHeader title="Purchase orders" icon={<Receipt className="h-4 w-4 text-slate-500" />} />

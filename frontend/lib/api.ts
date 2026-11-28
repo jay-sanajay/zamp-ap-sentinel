@@ -34,10 +34,12 @@ export interface RunSummary {
   violation_count: number;
   variance: Money | null;
   intake?: Intake;
+  superseded_by: number | null;
 }
 
 export interface Intake {
   channel: "upload" | "sample" | "email";
+  rerun_of?: number;
   from?: string;
   from_name?: string;
   subject?: string;
@@ -94,7 +96,62 @@ export interface RunDetail extends RunSummary {
   resolved_by: string | null;
   resolved_at: string | null;
   resolution_note: string | null;
+  reconciliation: Reconciliation | null;
   stages: StageRecord[];
+}
+
+export interface ReconLine {
+  line: number;
+  sku: string | null;
+  description: string | null;
+  invoice_qty: string | null;
+  invoice_unit_price: Money | null;
+  invoice_total: Money | null;
+  po_sku: string | null;
+  po_qty: string | null;
+  po_unit_price: Money | null;
+  po_line_total: Money | null;
+  expected: Money | null;
+  variance: Money | null;
+  status: "MATCH" | "PRICE_OVER" | "PRICE_UNDER" | "QTY_OVER" | "NOT_ON_PO" | "BUNDLED" | "TAX_INCLUDED";
+  note: string;
+}
+
+export interface Reconciliation {
+  po_number: string;
+  currency: string;
+  match_method: string | null;
+  po_total: Money;
+  remaining_before: Money;
+  this_invoice: Money | null;
+  remaining_after: Money | null;
+  lines: ReconLine[];
+  not_billed: { sku: string; description: string; po_qty: string; po_unit_price: Money; po_line_total: Money }[];
+  freight: Money;
+  freight_allowance: Money;
+  freight_excess: Money;
+  po_priced_value: Money;
+  invoiced_value: Money;
+  total_variance: Money;
+  tolerance: Money;
+  within_tolerance: boolean;
+  flags: { kind: string; label: string; amount: Money | null; severity: "OK" | "INFO" | "REVIEW" | "BLOCK" }[];
+}
+
+export interface NewVendor {
+  legal_name: string;
+  tax_id: string;
+  bank_last4: string;
+  status: "APPROVED" | "SUSPENDED";
+  aliases: string[];
+  payment_terms_days: number;
+}
+
+export interface NewPurchaseOrder {
+  po_number: string;
+  vendor_id: number;
+  expiry_date?: string;
+  line_items: { sku?: string; description: string; qty: string; unit_price: string }[];
 }
 
 export interface Sample {
@@ -212,6 +269,7 @@ export function onConnection(l: Listener): () => void {
 
 const RETRYABLE = new Set([502, 503, 504]);
 const WAKE_BUDGET_MS = 90_000;
+const JSON_HEADERS = { "Content-Type": "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class ApiError extends Error {
@@ -296,6 +354,22 @@ export const api = {
   policies: () => request<Policy[]>("/api/policies"),
   deletePolicy: (id: number) => mutate<{ id: number }>(`/api/policies/${id}`, { method: "DELETE" }),
   resetDemo: () => mutate<{ status: string }>("/api/reset-demo", { method: "POST" }),
+  savePolicy: (id: number, body: { policy_rule: string; policy_scope: "VENDOR" | "GLOBAL"; reviewer: string }) =>
+    mutate<{ policy_rule: { id: number; structured_override: Record<string, unknown> } }>(`/api/invoices/${id}/policy`, {
+      method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body),
+    }),
+  rerun: (id: number) => mutate<{ run_id: number; run_ids: number[] }>(`/api/invoices/${id}/rerun`, { method: "POST" }),
+  createVendor: (body: NewVendor) =>
+    mutate<Vendor>("/api/vendors", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  createPo: (body: NewPurchaseOrder) =>
+    mutate<PurchaseOrder>("/api/purchase-orders", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  sampleInvoiceUrl: (po: string) => `${API_URL}/api/purchase-orders/${encodeURIComponent(po)}/sample-invoice`,
+  erpCsv: async (): Promise<Blob> => {
+    await ensureAwake();
+    const res = await fetch(`${API_URL}/api/exports/erp.csv`, { cache: "no-store" });
+    if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+    return res.blob();
+  },
   pdfUrl: (id: number) => `${API_URL}/api/invoices/${id}/pdf`,
   streamUrl: (id: number) => `${API_URL}/api/invoices/${id}/stream`,
 };

@@ -1,12 +1,12 @@
 "use client";
 
-import { Download, Eye, Filter, Gauge, RefreshCw, Search, ShieldCheck, Timer, TriangleAlert, FileStack } from "lucide-react";
+import { Download, Eye, FileSpreadsheet, Filter, Gauge, Loader2, RefreshCw, Search, ShieldCheck, Timer, TriangleAlert, FileStack } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RESET_EVENT } from "@/components/Sidebar";
 import { Button, Card, Empty, ErrorNote, PageHeader, StatusPill } from "@/components/ui";
 import { api, type Metrics, type RunSummary } from "@/lib/api";
-import { cls, downloadJson, money, ms, inr, when } from "@/lib/format";
+import { cls, downloadBlob, downloadJson, money, ms, inr, when } from "@/lib/format";
 
 const FILTERS = ["ALL", "APPROVED", "NEEDS_REVIEW", "REJECTED", "PROCESSING"] as const;
 
@@ -17,6 +17,7 @@ export default function Dashboard() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,6 +53,18 @@ export default function Dashboard() {
 
   const exceptions = metrics ? (metrics.by_status.NEEDS_REVIEW ?? 0) + (metrics.by_status.REJECTED ?? 0) : 0;
 
+  async function exportErp() {
+    setExporting(true);
+    try {
+      downloadBlob(`ap_sentinel_erp_batch_${new Date().toISOString().slice(0, 10)}.csv`, await api.erpCsv());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function exportRun(id: number) {
     try {
       const detail = await api.run(id);
@@ -67,9 +80,15 @@ export default function Dashboard() {
         title="AP Dashboard"
         subtitle="ROI and a complete audit history of every invoice decision."
         right={
-          <Button onClick={load} disabled={loading}>
-            <RefreshCw className={cls("h-4 w-4", loading && "animate-spin")} /> Refresh
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="primary" onClick={exportErp} disabled={exporting || !metrics?.by_status.APPROVED}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+              Export Approved for ERP (CSV)
+            </Button>
+            <Button onClick={load} disabled={loading}>
+              <RefreshCw className={cls("h-4 w-4", loading && "animate-spin")} /> Refresh
+            </Button>
+          </div>
         }
       />
       <ErrorNote message={error} />
@@ -81,7 +100,7 @@ export default function Dashboard() {
           sub="approved with no human touch" />
         <Kpi icon={<TriangleAlert className="h-4 w-4" />} label="Exceptions Caught" value={metrics ? String(exceptions) : "—"}
           sub={metrics ? `${metrics.by_status.NEEDS_REVIEW ?? 0} review · ${metrics.by_status.REJECTED ?? 0} rejected` : undefined} />
-        <Kpi icon={<ShieldCheck className="h-4 w-4" />} label="Amount Protected" value={metrics ? inr(metrics.amount_protected) : "—"}
+        <Kpi icon={<ShieldCheck className="h-4 w-4" />} label="Rupees Protected" value={metrics ? inr(metrics.amount_protected) : "—"}
           sub="held, rejected or over-billing caught" tone="emerald" />
         <Kpi icon={<Timer className="h-4 w-4" />} label="Avg Latency" value={metrics ? ms(metrics.avg_latency_ms) : "—"}
           sub={metrics ? `${metrics.estimated_hours_saved} h of AP time saved` : undefined} />
@@ -139,9 +158,9 @@ export default function Dashboard() {
                   <th className="px-3 py-2.5 text-right font-medium">Amount</th>
                   <th className="px-3 py-2.5 font-medium">Matched PO</th>
                   <th className="px-3 py-2.5 text-right font-medium">Variance</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Run time</th>
-                  <th className="px-3 py-2.5 font-medium">When</th>
-                  <th className="px-3 py-2.5" />
+                  <th className="hidden px-3 py-2.5 text-right font-medium 2xl:table-cell">Run time</th>
+                  <th className="hidden px-3 py-2.5 font-medium 2xl:table-cell">When</th>
+                  <th className="sticky right-0 bg-slate-50 px-3 py-2.5" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -152,9 +171,14 @@ export default function Dashboard() {
                       <div className="flex items-center gap-1.5">
                         <StatusPill status={r.status} />
                         {r.auto_decided === false && <span className="text-[10px] text-slate-400">HITL</span>}
+                        {r.superseded_by !== null && (
+                          <span className="whitespace-nowrap text-[10px] text-slate-400" title="Replaced by a re-run; not counted in the figures above">
+                            re-run as #{r.superseded_by}
+                          </span>
+                        )}
                       </div>
                     </td>
-                    <td className="max-w-[200px] truncate px-3 py-2.5 text-slate-800">{r.vendor_name ?? "—"}</td>
+                    <td className="max-w-[150px] truncate 2xl:max-w-[200px] px-3 py-2.5 text-slate-800">{r.vendor_name ?? "—"}</td>
                     <td className="num whitespace-nowrap px-3 py-2.5 text-slate-700">{r.invoice_number ?? "—"}</td>
                     <td className="num px-3 py-2.5 text-right text-slate-900">{money(r.grand_total, r.currency)}</td>
                     <td className="num px-3 py-2.5 text-slate-700">{r.matched_po_number ?? "—"}</td>
@@ -166,9 +190,9 @@ export default function Dashboard() {
                     >
                       {r.variance ? money(r.variance) : "—"}
                     </td>
-                    <td className="num px-3 py-2.5 text-right text-slate-600">{ms(r.processing_time_ms)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-500">{when(r.uploaded_at)}</td>
-                    <td className="px-3 py-2.5">
+                    <td className="num hidden px-3 py-2.5 text-right text-slate-600 2xl:table-cell">{ms(r.processing_time_ms)}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-slate-500 2xl:table-cell">{when(r.uploaded_at)}</td>
+                    <td className="sticky right-0 bg-white px-3 py-2.5">
                       <div className="flex justify-end gap-1">
                         <Link
                           href={`/?run=${r.id}`}
@@ -183,7 +207,7 @@ export default function Dashboard() {
                           aria-label="Export Audit JSON"
                           className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
                         >
-                          <Download className="h-3.5 w-3.5" /> JSON
+                          <Download className="h-3.5 w-3.5" /> Audit JSON
                         </button>
                       </div>
                     </td>

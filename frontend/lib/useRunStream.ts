@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, type RunStatus, type StageStatus, type Violation } from "./api";
+import { api, ApiError, type RunStatus, type StageStatus, type Violation } from "./api";
 
 export const STAGE_DEFS = [
   { index: 1, name: "INGEST", label: "Ingestion & triage", hint: "PDF validation, SHA-256, text vs. vision OCR" },
@@ -66,6 +66,7 @@ export function useRunStream(runId: number | null) {
   const [mode, setMode] = useState<StreamMode>("idle");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<RunNotice | null>(null);
+  const [owner, setOwner] = useState<number | null>(null); // which run the state above belongs to
   const doneRef = useRef(false);
 
   useEffect(() => {
@@ -74,6 +75,7 @@ export function useRunStream(runId: number | null) {
       return;
     }
     doneRef.current = false;
+    setOwner(runId);
     setStages(freshStages());
     setComplete(null);
     setError(null);
@@ -145,6 +147,12 @@ export function useRunStream(runId: number | null) {
         }
       } catch (e) {
         if (cancelled) return;
+        if (e instanceof ApiError && e.status === 404) {
+          // e.g. an old ?run= link after a demo reset: stop instead of polling forever
+          setError(`Run #${runId} no longer exists. It was probably cleared by a demo reset.`);
+          setMode("done");
+          return;
+        }
         setError((e as Error).message);
       }
       if (!cancelled) pollTimer = setTimeout(poll, 1000);
@@ -202,5 +210,15 @@ export function useRunStream(runId: number | null) {
     };
   }, [runId]);
 
-  return { stages: STAGE_DEFS.map((d) => stages[d.index]), complete, mode, error, notice };
+  // Between switching runs and the effect running, the state still describes the previous run: never expose it.
+  const current = owner === runId;
+  const shown = current ? stages : freshStages();
+  const idle: StreamMode = "idle";
+  return {
+    stages: STAGE_DEFS.map((d) => shown[d.index]),
+    complete: current ? complete : null,
+    mode: current ? mode : idle,
+    error: current ? error : null,
+    notice: current ? notice : null,
+  };
 }

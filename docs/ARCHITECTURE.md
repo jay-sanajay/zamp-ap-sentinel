@@ -47,6 +47,13 @@ invalid file). Any REVIEW violation -> NEEDS_REVIEW (math mismatch, missing fiel
 change, PO overdrawn, price/freight variance, unmatched line, expired PO, low confidence). Otherwise APPROVED.
 Learned policies can waive only REVIEW-level codes, never BLOCK ones.
 
+**Over-quantity.** Billing more units on a line than the PO ordered raises `QTY_OVERBILLED` (review), because
+pricing the billed quantity at the PO rate would otherwise hide it. Quantities are checked per invoice; the
+split-PO ceiling limits the cumulative value.
+
+**Reconciliation.** `engine/reconcile.py` turns the same figures the decision used into the per-line table
+returned as `reconciliation` on a run.
+
 **Tolerance.** `min(pct% of base, abs cap)`; defaults 2% / ₹8,000 from the vendor record, overridable by
 learned rules (global first, then vendor-specific). Split-PO: `invoiced_to_date + grand_total <= total + tolerance`.
 Variance: (invoiced goods - PO-priced goods) + (freight beyond the learned freight allowance).
@@ -79,6 +86,12 @@ scans, so the VISION_OCR invoice goes to review offline. Tests always use it.
 | GET | /api/invoices/{id} | full run incl. stages, violations, math audit, email |
 | GET | /api/invoices/{id}/pdf | original PDF (inline) |
 | POST | /api/invoices/{id}/resolve | `{action: APPROVE/REJECT, reviewer, note, policy_rule, policy_scope: VENDOR/GLOBAL}` |
+| POST | /api/invoices/{id}/policy | save a learned rule from a run awaiting review, without deciding it |
+| POST | /api/invoices/{id}/rerun | run the stored PDF again; the old run is marked `superseded_by` |
+| POST | /api/vendors | add a vendor (unique name, aliases and tax ID) |
+| POST | /api/purchase-orders | create a PO; line and PO totals are computed server-side in Decimal |
+| GET | /api/purchase-orders/{po}/sample-invoice | a PDF invoice that bills that PO exactly, for live testing |
+| GET | /api/exports/erp.csv | approved, non-superseded invoices; text cells are protected against formulas |
 | GET | /api/policies | active learned rules (`?include_inactive=true`) |
 | DELETE | /api/policies/{id} | deactivate (soft delete) |
 | GET | /api/metrics | amount protected, auto-approval rate, avg latency, hours saved, LLM spend |
@@ -92,6 +105,7 @@ recorded as `overrode_auto_rejection` in the HUMAN_REVIEW stage event.
 Next.js 16 App Router, TypeScript, Tailwind v4, Lucide. All views are client components talking to
 `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`). Money is kept as the API's exact strings and
 formatted without float conversion (`lib/format.ts`); floats are used only for progress-bar widths.
+- `lib/runner.ts`: the single place a run is started; holds the app-wide lock and the batch queue.
 - `lib/useRunStream.ts`: `EventSource` on `/api/invoices/{id}/stream`; on error it closes the stream and
   polls `/api/invoices/{id}` every second until the run is final.
 - Run Invoice (`app/page.tsx`): `?run=<id>` deep links, so dashboard "Inspect Run" replays any past run.
@@ -102,7 +116,7 @@ formatted without float conversion (`lib/format.ts`); floats are used only for p
   `CORS_ORIGIN_REGEX` for Vercel preview URLs; localhost on any port is always allowed. No credentials are used.
 - Uploads: `.pdf` name and PDF/octet-stream content type (415), at most `MAX_UPLOAD_MB` read into memory (413),
   `%PDF-` magic bytes and a PyMuPDF open (422 / INVALID_FILE).
-- SQLite runs in WAL mode with a 30 s busy timeout; SSE responses send `X-Accel-Buffering: no`.
+- SQLite runs in WAL mode with a 15 s busy timeout; SSE responses send `X-Accel-Buffering: no`.
 - Frontend `lib/api.ts`: GETs retry 502/503/504 and network errors with backoff for up to 90 s and publish a
   connection state (`waking` / `offline`) that `BackendStatusBanner` renders; mutations call `ensureAwake()`
   first and are never auto-retried.

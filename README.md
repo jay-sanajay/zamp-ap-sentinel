@@ -58,6 +58,21 @@ APPROVED. Learned policies can relax review-level checks, never blocking ones. F
 
 ---
 
+## What a reviewer can do
+
+| Feature | Where |
+|---|---|
+| Line-by-line invoice vs PO table: quantity, price, freight and budget differences highlighted | Run Invoice, any matched run |
+| Teach a rule, **Save rule**, then **Re-run Invoice with New Policy** on the same stored PDF | Review panel |
+| Drop up to 5 files at once; they run one after another with a queue bar and summary | Run Invoice |
+| **+ Add Vendor** and **+ Create PO**, then download a matching test invoice for that PO | Procurement Ledger |
+| **Export Approved for ERP (CSV)**: `vendor_id, vendor_name, invoice_number, po_number, currency, approved_amount, approved_at, run_id` | AP Dashboard |
+
+A re-run replaces the original run: the old one stays in the audit history but no longer counts in metrics,
+exports or duplicate checks, and can no longer be approved.
+
+---
+
 ## Assumptions
 
 The case study FAQ asks candidates to *"treat ambiguity as part of the exercise: make an assumption, note
@@ -129,15 +144,28 @@ npm install
 npm run dev
 ```
 
+On Windows PowerShell, create and use the backend environment like this instead:
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
 **One command with Docker:** `docker compose up --build`, then open http://localhost:3000.
 
-**Checks:** `cd backend && pytest -q` (84 tests) · `cd frontend && npm run build`.
+**Checks:** `cd backend && pytest -q` (126 tests) · `cd frontend && npm run build`.
 
 ---
 
 ## Deploy: Render (API) + Vercel (UI)
 
-Deploy the backend first, because the frontend bakes the API URL in at build time.
+Deploy the backend first, because the frontend bakes the API URL in at build time. Once both services are
+connected to the repository, `git push origin main` redeploys them.
+
+A Render service created by hand as **Docker** with root directory `backend` also works: its Dockerfile
+generates the demo samples during the build.
 
 **1. Backend on Render**
 1. Push the repo to GitHub.
@@ -179,7 +207,9 @@ demo smooth. Click **Reset Demo State** before the first run.
 | Bad uploads | 415 for non-PDF, 413 over 10 MB, 422 for an empty, corrupt or password-protected PDF (checked before a run is created); the UI checks size and type first |
 | Unexpected server error | JSON `{"detail": ...}` 500s (never a traceback), with CORS headers so the UI can show the message |
 | Crash mid-run / restart | A crash outside a stage still ends the run as NEEDS_REVIEW; on startup any run left PROCESSING is moved to NEEDS_REVIEW |
-| Double clicks / overlapping runs | Upload and samples lock while a run is active; previous SSE streams and polling timers are closed and stale events ignored; earlier results stay under *Recent runs* |
+| Double clicks / overlapping runs | One app-wide lock holds upload and samples while any run is processing, across page changes; previous SSE streams and polling timers are closed and stale events ignored; earlier results stay under *Recent runs* |
+| Two approvals or re-runs at once | The run is claimed with a compare-and-swap first, so the second request gets 409 and the PO is drawn once |
+| Slow model call during a write | Rules are parsed and summaries written before any database write, so no write lock waits on Gemini |
 | Reset during a run | In-flight runs are cancelled before the database is reset |
 | Ephemeral disk on Render free | Auto re-seed on startup; attach a Render Disk to persist (see comments in `render.yaml`) |
 
@@ -190,7 +220,7 @@ demo smooth. Click **Reset Demo State** before the first run.
 ```
 backend/        FastAPI · async SQLAlchemy (SQLite) · Pydantic v2 · google-genai · PyMuPDF
   app/engine/   the 6 stages, LLM gateway, Decimal math, SSE bus, policy memory
-  tests/        84 pytest tests (math, split-PO, duplicates, pipeline, API, Gemini client, robustness)
+  tests/        126 pytest tests (math, split-PO, duplicates, pipeline, API, Gemini client, robustness)
 frontend/       Next.js 16 App Router · TypeScript · Tailwind v4 · Lucide
 test_invoices/  12 demo PDFs + 1 vendor email (.eml) + manifest (regenerate: cd backend && python -m scripts.generate_test_invoices)
 docs/           ARCHITECTURE.md (API, rules, cost model) · screenshots/

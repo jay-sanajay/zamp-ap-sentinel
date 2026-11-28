@@ -146,7 +146,7 @@ export default function StageStepper({ stages, mode }: { stages: StageView[]; mo
                         {facts.map(([k, v]) => (
                           <div
                             key={k}
-                            className={cls("flex justify-between gap-2 border-b border-slate-100 py-0.5", v.length > 22 && "col-span-2")}
+                            className={cls("flex justify-between gap-2 border-b border-slate-100 py-0.5", v.length > 18 && "col-span-2")}
                           >
                             <dt className="text-slate-500">{k}</dt>
                             <dd className="num truncate text-right text-slate-800">{v}</dd>

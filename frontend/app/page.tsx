@@ -1,24 +1,35 @@
 "use client";
 
-import { ArrowLeft, Hourglass, ScanLine } from "lucide-react";
+import { ArrowLeft, Hourglass, RotateCw, ScanLine } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import DecisionCard from "@/components/DecisionCard";
 import DocumentPane from "@/components/DocumentPane";
 import HitlPanel from "@/components/HitlPanel";
 import RecentRuns from "@/components/RecentRuns";
+import BatchQueue from "@/components/BatchQueue";
+import LineItemDiff from "@/components/LineItemDiff";
 import RunLauncher from "@/components/RunLauncher";
 import { RESET_EVENT } from "@/components/Sidebar";
 import StageStepper from "@/components/StageStepper";
-import { Card, ErrorNote, PageHeader } from "@/components/ui";
+import { Button, Card, ErrorNote, PageHeader } from "@/components/ui";
 import { api, type RunDetail } from "@/lib/api";
+import { adopt, launch, useRunner } from "@/lib/runner";
 import { useRunStream } from "@/lib/useRunStream";
+
+function toRunId(raw: string | null): number | null {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n > 0 ? n : null;
+}
 
 function RunInvoice() {
   const params = useSearchParams();
   const router = useRouter();
-  const initial = params.get("run");
-  const [runId, setRunId] = useState<number | null>(initial ? Number(initial) : null);
+  const initial = toRunId(params.get("run"));
+  const [runId, setRunId] = useState<number | null>(initial);
+  const runner = useRunner();
+  const wantedRef = useRef<number | null>(initial);
+  const seenFocus = useRef(runner.focus?.seq ?? 0);
   const [run, setRun] = useState<RunDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [previousId, setPreviousId] = useState<number | null>(null);
@@ -26,8 +37,7 @@ function RunInvoice() {
 
   // Follow ?run= when navigating from the dashboard's "Inspect Run".
   useEffect(() => {
-    const p = params.get("run");
-    setRunId(p ? Number(p) : null);
+    setRunId(toRunId(params.get("run")));
   }, [params]);
 
   useEffect(() => {
@@ -42,16 +52,21 @@ function RunInvoice() {
 
   const loadRun = useCallback(async (id: number) => {
     try {
-      setRun(await api.run(id));
+      const record = await api.run(id);
+      if (wantedRef.current !== id) return; // a slow reply for a run no longer on screen
+      setRun(record);
       setLoadError(null);
+      if (record.status === "PROCESSING") void adopt(id);
     } catch (e) {
-      setLoadError((e as Error).message);
+      if (wantedRef.current === id) setLoadError((e as Error).message);
     }
   }, []);
 
   // Fetch the full record once the run starts, and again when the decision lands.
   useEffect(() => {
+    wantedRef.current = runId;
     setRun(null);
+    setLoadError(null);
     if (runId !== null) loadRun(runId);
   }, [runId, loadRun]);
 
@@ -68,9 +83,24 @@ function RunInvoice() {
     setRunId(id);
   }
 
-  const finished = run && run.status !== "PROCESSING";
-  const needsHuman = finished && (run.status === "NEEDS_REVIEW" || run.status === "REJECTED" || run.auto_decided === false);
-  const showHitl = needsHuman && !(run.status === "REJECTED" && run.auto_decided === null);
+  // A newly launched run (sample, upload, batch item or re-run) takes over the inspector.
+  useEffect(() => {
+    const f = runner.focus;
+    if (f && f.seq !== seenFocus.current) {
+      seenFocus.current = f.seq;
+      show(f.id);
+    }
+  });
+
+  const current = run && run.id === runId ? run : null;
+  // The stream gave up and there is no record: nothing to inspect (e.g. an old link after a reset).
+  const missing = mode === "done" && !complete && !current;
+  const finished = current && current.status !== "PROCESSING" ? current : null;
+  const needsHuman = !!finished &&
+    (finished.status === "NEEDS_REVIEW" || finished.status === "REJECTED" || finished.auto_decided === false);
+  const showHitl = needsHuman && !(finished?.status === "REJECTED" && finished.auto_decided === null);
+  const retryable = finished?.status === "NEEDS_REVIEW" && finished.superseded_by === null &&
+    finished.rule_violations.some((v) => v.code === "SYSTEM_ERROR" || v.code === "EXTRACTION_FAILED");
 
   return (
     <>
@@ -78,8 +108,13 @@ function RunInvoice() {
         title="Run Invoice"
         subtitle="Upload a vendor invoice or pick a demo sample. Every stage streams live and every number is recomputed in Decimal."
       />
-      <RunLauncher onStarted={show} busy={runId !== null && !complete && mode !== "idle"} />
-      <RecentRuns activeId={runId} refreshKey={`${runId}-${complete ? "done" : "live"}-${run?.status ?? ""}`} onSelect={show} />
+      <RunLauncher />
+      <BatchQueue onSelect={show} />
+      <RecentRuns
+        activeId={runId}
+        refreshKey={`${runId}-${complete ? "done" : "live"}-${current?.status ?? ""}-${runner.activeRunId ?? "idle"}`}
+        onSelect={show}
+      />
 
       {runId === null ? (
         <Card className="mt-6 flex flex-col items-center justify-center px-6 py-20 text-center">
@@ -101,7 +136,16 @@ function RunInvoice() {
               <ArrowLeft className="h-3.5 w-3.5" /> Back to previous result (run #{previousId})
             </button>
           )}
-          <ErrorNote message={loadError ?? error} />
+          <ErrorNote message={error ?? loadError} />
+          {retryable && finished && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+              <Hourglass className="h-4 w-4 shrink-0" />
+              <span>The AI service or a processing step did not finish. Nothing was approved or paid.</span>
+              <Button className="ml-auto" disabled={runner.busy} onClick={() => void launch("rerun", () => api.rerun(finished.id))}>
+                <RotateCw className="h-4 w-4" /> Retry this invoice
+              </Button>
+            </div>
+          )}
           {notice && !complete && (
             <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
               <Hourglass className="h-4 w-4 shrink-0 animate-pulse" />
@@ -111,14 +155,19 @@ function RunInvoice() {
               </div>
             </div>
           )}
-          <DecisionCard complete={complete} run={finished ? run : null} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-            <DocumentPane runId={runId} extracted={run?.extracted_data ?? null} hasPdf={run?.id === runId ? (run.has_pdf ?? true) : undefined} />
-            <div className="space-y-4">
-              <StageStepper stages={stages} mode={mode} />
-              {showHitl && run && <HitlPanel run={run} onResolved={setRun} />}
-            </div>
-          </div>
+          {!missing && (
+            <>
+              <DecisionCard complete={complete} run={finished} />
+              {finished?.reconciliation && <LineItemDiff rec={finished.reconciliation} />}
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+                <DocumentPane runId={runId} extracted={current?.extracted_data ?? null} hasPdf={current ? (current.has_pdf ?? true) : undefined} />
+                <div className="space-y-4">
+                  <StageStepper stages={stages} mode={mode} />
+                  {showHitl && finished && <HitlPanel key={finished.id} run={finished} onResolved={setRun} onSelect={show} />}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
     </>

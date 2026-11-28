@@ -1,12 +1,24 @@
 "use client";
 
-import { Brain, Check, Copy, Loader2, Mail, ShieldAlert, ThumbsDown, ThumbsUp, UserCheck } from "lucide-react";
+import { Brain, Check, Copy, Loader2, Mail, RotateCw, Save, ShieldAlert, ThumbsDown, ThumbsUp, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type RunDetail } from "@/lib/api";
 import { cls, when } from "@/lib/format";
+import { launch, useRunner } from "@/lib/runner";
 import { Button, Card, CardHeader, ErrorNote } from "./ui";
 
-export default function HitlPanel({ run, onResolved }: { run: RunDetail; onResolved: (r: RunDetail) => void }) {
+export default function HitlPanel({
+  run,
+  onResolved,
+  onSelect,
+}: {
+  run: RunDetail;
+  onResolved: (r: RunDetail) => void;
+  onSelect: (runId: number) => void;
+}) {
+  const runner = useRunner();
+  const [saving, setSaving] = useState(false);
+  const [taught, setTaught] = useState<Record<string, unknown> | null>(null);
   const [email, setEmail] = useState(run.drafted_action_email ?? "");
   const [copied, setCopied] = useState(false);
   const [rule, setRule] = useState("");
@@ -51,6 +63,22 @@ export default function HitlPanel({ run, onResolved }: { run: RunDetail; onResol
     setTimeout(() => setCopied(false), 1800);
   }
 
+  async function saveRule() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.savePolicy(run.id, {
+        policy_rule: rule.trim(), policy_scope: scope, reviewer: reviewer.trim() || "ap.manager",
+      });
+      setTaught(res.policy_rule.structured_override);
+      setRule(""); // already saved: approving afterwards must not store it twice
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function resolve(action: "APPROVE" | "REJECT") {
     setBusy(action);
     setError(null);
@@ -70,6 +98,19 @@ export default function HitlPanel({ run, onResolved }: { run: RunDetail; onResol
     } finally {
       setBusy(null);
     }
+  }
+
+  if (run.superseded_by !== null) {
+    const next = run.superseded_by;
+    return (
+      <Card>
+        <CardHeader title="Human review" icon={<UserCheck className="h-4 w-4 text-slate-500" />} />
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-slate-700">
+          This run was replaced by a re-run.
+          <Button onClick={() => onSelect(next)}>Open run #{next}</Button>
+        </div>
+      </Card>
+    );
   }
 
   if (resolved) {
@@ -150,7 +191,30 @@ export default function HitlPanel({ run, onResolved }: { run: RunDetail; onResol
                 {v === "VENDOR" ? "this vendor" : "all vendors"}
               </label>
             ))}
+            {!overridingRejection && (
+              <Button className="ml-auto" disabled={saving || busy !== null || rule.trim().length < 3} onClick={saveRule}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save rule
+              </Button>
+            )}
           </div>
+          {taught && (
+            <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50 p-3">
+              <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-violet-800">
+                <Check className="h-3.5 w-3.5" /> Policy saved. The engine will apply:
+              </div>
+              <pre className="num overflow-auto text-[11px] text-violet-900">{JSON.stringify(taught, null, 2)}</pre>
+              <Button
+                variant="primary"
+                className="mt-3 w-full py-2.5"
+                disabled={runner.busy || busy !== null}
+                onClick={() => void launch("rerun", () => api.rerun(run.id))}
+              >
+                {runner.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+                Re-run Invoice with New Policy
+              </Button>
+              {runner.error && <div className="mt-2 text-xs text-rose-700">{runner.error}</div>}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">

@@ -4,6 +4,7 @@ import { FileUp, Loader2, Sparkles, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Sample } from "@/lib/api";
 import { cls } from "@/lib/format";
+import { launch, launchBatch, MAX_BATCH, useRunner } from "@/lib/runner";
 import { RESET_EVENT } from "./Sidebar";
 import { ErrorNote } from "./ui";
 
@@ -23,13 +24,12 @@ const TAG_STYLE: Record<string, string> = {
   math: "ring-orange-300 bg-orange-50/60 text-orange-800 hover:bg-orange-50",
 };
 
-export default function RunLauncher({ onStarted, busy }: { onStarted: (runId: number) => void; busy: boolean }) {
+export default function RunLauncher() {
+  const { busy, starting, error: runError, queue } = useRunner();
   const [samples, setSamples] = useState<Sample[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const startingRef = useRef(false);
 
   const loadSamples = useCallback(() => {
     api.samples().then(setSamples).catch((e: Error) => setError(`Could not load samples: ${e.message}`));
@@ -41,52 +41,60 @@ export default function RunLauncher({ onStarted, busy }: { onStarted: (runId: nu
     return () => window.removeEventListener(RESET_EVENT, loadSamples);
   }, [loadSamples]);
 
-  async function start(key: string, fn: () => Promise<{ run_id: number }>) {
-    if (busy || startingRef.current) return; // never let two runs race for the inspector
-    startingRef.current = true;
+  // A file dropped beside the zone must not make the browser leave the app to open it.
+  useEffect(() => {
+    const block = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
+
+  function start(key: string, fn: () => Promise<{ run_id: number; run_ids?: number[] }>) {
     setError(null);
-    setStarting(key);
-    try {
-      const { run_id } = await fn();
-      onStarted(run_id);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      startingRef.current = false;
-      setStarting(null);
-    }
+    void launch(key, fn);
   }
 
-  function handleFiles(files: FileList | null) {
-    const file = files?.[0];
-    if (!file) return;
+  function problemWith(file: File): string | null {
     const lower = file.name.toLowerCase();
     const isEmail = lower.endsWith(".eml") || file.type === "message/rfc822";
-    if (!isEmail && !lower.endsWith(".pdf") && file.type !== "application/pdf") {
-      setError("Please drop a PDF invoice or a forwarded email (.eml) with the invoice attached.");
+    if (!isEmail && !lower.endsWith(".pdf") && file.type !== "application/pdf")
+      return `${file.name}: only PDF invoices or forwarded emails (.eml) are accepted.`;
+    if (file.size === 0) return `${file.name} is empty. Please choose a valid PDF.`;
+    if (file.size > MAX_UPLOAD_BYTES) return `${file.name} is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 10 MB.`;
+    return null;
+  }
+
+  function handleFiles(list: FileList | null) {
+    const files = Array.from(list ?? []);
+    if (busy || files.length === 0) return;
+    if (files.length > MAX_BATCH) {
+      setError(`Drop up to ${MAX_BATCH} files at a time (you chose ${files.length}).`);
       return;
     }
-    if (file.size === 0) {
-      setError("That file is empty. Please choose a valid PDF.");
+    const problem = files.map(problemWith).find(Boolean);
+    if (problem) {
+      setError(problem);
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(`That file is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 10 MB.`);
-      return;
-    }
-    start("upload", () => api.upload(file));
+    setError(null);
+    if (files.length === 1) start("upload", () => api.upload(files[0]));
+    else void launchBatch(files);
   }
 
   const highlighted = samples.filter((s) => s.highlight);
   const others = samples.filter((s) => !s.highlight);
-  const disabled = busy || starting !== null;
+  const disabled = busy;
+  const batching = busy && queue !== null;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,340px)_1fr]">
       <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800">
           <UploadCloud className="h-4 w-4 text-blue-600" /> Manual PDF Upload
-          <span className="font-normal text-slate-500">· PDF or email</span>
+          <span className="font-normal text-slate-500">· single or batch</span>
         </div>
         <div
           onDragOver={(e) => {
@@ -107,22 +115,23 @@ export default function RunLauncher({ onStarted, busy }: { onStarted: (runId: nu
             disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
           )}
         >
-          {starting === "upload" || busy ? (
+          {busy ? (
             <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
           ) : (
             <UploadCloud className="h-7 w-7 text-slate-400" />
           )}
           <div className="mt-2 text-sm font-medium text-slate-800">
-            {busy ? "A run is in progress…" : starting === "upload" ? "Uploading…" : "Drop an invoice PDF or .eml"}
+            {batching ? "Batch in progress…" : starting === "upload" ? "Uploading…" : busy ? "A run is in progress…" : "Drop up to 5 invoice PDFs"}
           </div>
           <div className="mt-0.5 text-xs text-slate-500">
             {busy
               ? "Uploads unlock when the current run finishes"
-              : "or click to browse · a forwarded email runs every attached PDF · max 10 MB"}
+              : "or click to browse · .eml emails work too · max 10 MB each"}
           </div>
           <input
             ref={inputRef}
             type="file"
+            multiple
             accept="application/pdf,.pdf,message/rfc822,.eml"
             className="hidden"
             disabled={disabled}
@@ -132,6 +141,11 @@ export default function RunLauncher({ onStarted, busy }: { onStarted: (runId: nu
             }}
           />
         </div>
+        {(error ?? runError) && (
+          <div className="mt-3">
+            <ErrorNote message={error ?? runError} />
+          </div>
+        )}
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -180,11 +194,6 @@ export default function RunLauncher({ onStarted, busy }: { onStarted: (runId: nu
                 {s.label}
               </button>
             ))}
-          </div>
-        )}
-        {error && (
-          <div className="mt-3">
-            <ErrorNote message={error} />
           </div>
         )}
       </section>
