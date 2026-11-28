@@ -1,0 +1,34 @@
+# Render Blueprint: New > Blueprint > pick this repo. Deploys the FastAPI backend.
+# Repo root is kept as the working tree so /test_invoices (demo samples) ships with the service.
+services:
+  - type: web
+    name: ap-sentinel-api
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install --upgrade pip && pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/ping
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: GEMINI_API_KEY
+        sync: false            # set in the Render dashboard; never committed
+      - key: CORS_ORIGINS
+        sync: false            # e.g. https://ap-sentinel.vercel.app,http://localhost:3000
+      - key: CORS_ORIGIN_REGEX
+        value: ""              # optional, e.g. https://ap-sentinel(-[a-z0-9-]+)?\.vercel\.app for previews
+      - key: GEMINI_EXTRACTION_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_TRIAGE_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_MODE
+        value: auto
+      - key: ENVIRONMENT
+        value: production
+      - key: SEED_ON_STARTUP
+        value: "true"
+      # Free instances have an ephemeral disk: the SQLite DB and uploaded PDFs reset on every
+      # restart/redeploy and the demo re-seeds itself. Attach a Render Disk at /var/data and set
+      # DATABASE_URL=sqlite+aiosqlite:////var/data/ap_sentinel.db and STORAGE_DIR=/var/data/uploads to persist.

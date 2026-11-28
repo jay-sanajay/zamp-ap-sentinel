@@ -1,0 +1,67 @@
+[
+  {
+    "file": "01_happy_path_apex_PO-1001.pdf",
+    "expected": "APPROVED",
+    "scenario": "Exact 3-way match against PO-2026-1001"
+  },
+  {
+    "file": "02_near_duplicate_blueriver.pdf",
+    "expected": "NEEDS_REVIEW",
+    "scenario": "Re-bill of INV-8841 under transposed number INV-8814"
+  },
+  {
+    "file": "03_split_po_blueriver_second_half.pdf",
+    "expected": "APPROVED",
+    "scenario": "Second 50% of PO-2026-1002 (split billing, closes the PO). Run after 02."
+  },
+  {
+    "file": "04_implicit_po_cobalt.pdf",
+    "expected": "APPROVED",
+    "scenario": "No PO number printed; must be inferred as PO-2026-1003 (not decoy 1005)"
+  },
+  {
+    "file": "05_closed_po_northfield.pdf",
+    "expected": "REJECTED",
+    "scenario": "Billed against closed/expired PO-2026-1004"
+  },
+  {
+    "file": "06_suspended_vendor_meridian.pdf",
+    "expected": "REJECTED",
+    "scenario": "Valid PO-2026-1006 but vendor SUSPENDED; remit account changed"
+  },
+  {
+    "file": "07_math_error_cobalt.pdf",
+    "expected": "NEEDS_REVIEW",
+    "scenario": "Total Due overstated by 50.00 vs subtotal + tax + freight"
+  },
+  {
+    "file": "08_freight_variance_cobalt.pdf",
+    "expected": "NEEDS_REVIEW",
+    "scenario": "Partial bill with 60.00 freight not on PO (tolerance 36.00)"
+  },
+  {
+    "file": "09_scanned_cobalt_vision.pdf",
+    "expected": "APPROVED (live) / NEEDS_REVIEW (offline)",
+    "scenario": "Image-only scan -> VISION_OCR path; partial bill of PO-2026-1005 (leaves room for 08 and 10)"
+  },
+  {
+    "file": "10_freight_followup_cobalt.pdf",
+    "expected": "NEEDS_REVIEW before rule / APPROVED after rule",
+    "scenario": "Next Cobalt invoice with 60.00 freight and no PO number: implicit match to PO-2026-1005 + learned freight rule"
+  },
+  {
+    "file": "11_bundled_sales_tax_northfield.pdf",
+    "expected": "APPROVED",
+    "scenario": "One bundled line for itemised PO-2026-1007 + 8.25% sales tax on top: bundle matched to the PO, drawn down net of tax"
+  },
+  {
+    "file": "12_vat_inclusive_apex.pdf",
+    "expected": "APPROVED",
+    "scenario": "Prices include 20% VAT (embedded tax): total = subtotal; goods compared to PO-2026-1008 net of VAT"
+  },
+  {
+    "file": "13_email_missing_number_and_date_cobalt.eml",
+    "expected": "NEEDS_REVIEW",
+    "scenario": "No invoice number and no invoice date printed: flagged MISSING_FIELDS, vendor asked to reissue. Also shipped as an email (.eml) to show inbox intake."
+  }
+]
