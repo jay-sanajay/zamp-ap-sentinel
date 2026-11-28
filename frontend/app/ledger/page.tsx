@@ -109,6 +109,8 @@ export default function Ledger() {
           onClose={closeModal}
           onCreated={(v) => {
             setModal(null);
+            // Show it at once: "Create PO" must offer this vendor even before the reload returns.
+            setVendors((old) => [...old.filter((x) => x.id !== v.id), v]);
             setAdded({ message: `Vendor ${v.legal_name} added. Create a PO for it next.` });
             load();
           }}

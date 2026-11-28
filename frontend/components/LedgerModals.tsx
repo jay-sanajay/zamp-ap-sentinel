@@ -164,7 +164,8 @@ export function PoModal({
   onClose: () => void;
   onCreated: (po: PurchaseOrder) => void;
 }) {
-  const newest = [...vendors].sort((a, b) => b.id - a.id)[0];
+  // Default to the most recently added vendor that can actually be paid.
+  const newest = [...vendors].sort((a, b) => b.id - a.id).find((v) => v.status === "APPROVED") ?? vendors[0];
   const [number, setNumber] = useState(() => nextPoNumber(existing));
   const [vendorId, setVendorId] = useState(newest?.id ?? 0);
   const [expiry, setExpiry] = useState("");
