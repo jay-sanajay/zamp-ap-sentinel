@@ -6,7 +6,8 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
@@ -20,6 +21,7 @@ from .models import POStatus, PurchaseOrder, Vendor, VendorStatus
 from .schemas import HealthOut, PurchaseOrderOut, ResetOut, VendorOut
 from .seed import counts, reset_demo, seed
 from .api_invoices import router as invoices_router
+from .api_ledger import router as ledger_router
 from .engine.pipeline import recover_interrupted_runs
 
 settings = get_settings()
@@ -86,6 +88,18 @@ app.add_middleware(
 
 
 app.include_router(invoices_router)
+app.include_router(ledger_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """One readable sentence per problem, in the same `{"detail": "..."}` shape as every other error."""
+    problems = []
+    for err in exc.errors():
+        where = " ".join(str(p + 1 if isinstance(p, int) else p) for p in err["loc"] if p != "body")
+        message = err["msg"].removeprefix("Value error, ")
+        problems.append(f"{where.replace('_', ' ')}: {message}" if where else message)
+    return JSONResponse(status_code=422, content={"detail": "; ".join(problems)[:600]})
 
 
 @app.get("/api/health", response_model=HealthOut)

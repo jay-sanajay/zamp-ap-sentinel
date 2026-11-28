@@ -128,6 +128,8 @@ class InvoiceRun(Base):
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # How the invoice arrived: {"channel": "upload" | "sample" | "email", "from", "subject", ...}
     intake: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Set when this run was re-run: the newer run replaces it in metrics, exports and duplicate checks.
+    superseded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     stage_events: Mapped[list[RunStageEvent]] = relationship(
         back_populates="run", cascade="all, delete-orphan", order_by="RunStageEvent.stage_index"

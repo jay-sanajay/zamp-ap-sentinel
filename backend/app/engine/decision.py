@@ -78,19 +78,12 @@ async def run(ctx: RunContext, session: AsyncSession) -> tuple[StageResult, dict
     drawdown = None
 
     po_amount = ctx.money.get("po_amount", ctx.money.get("grand_total"))
-    if status == RunStatus.APPROVED and ctx.po_number and po_amount is not None:
-        try:
-            drawdown = await apply_po_drawdown(
-                session, ctx.po_number, po_amount,
-                pct=ctx.policy["tolerance_pct"], abs_cap=ctx.policy["tolerance_abs"],
-            )
-        except DrawdownConflict as exc:
-            ctx.flag("PO_OVERDRAWN", Severity.REVIEW, STAGE, f"Drawdown refused at commit: {exc}")
-            status = RunStatus.NEEDS_REVIEW
-    elif status == RunStatus.APPROVED and not ctx.po_number:
+    if status == RunStatus.APPROVED and not ctx.po_number:
         ctx.flag("NO_PO_MATCH", Severity.REVIEW, STAGE, "No PO matched; cannot auto-approve")
         status = RunStatus.NEEDS_REVIEW
 
+    # The explanation is written before the PO is touched: an LLM call (which may back off for a long time
+    # on rate limits) must never run while this transaction holds the database write lock.
     facts = narrative_facts(ctx, status)
     try:
         text, usage = await get_llm().write_narrative(facts)
@@ -99,6 +92,18 @@ async def run(ctx: RunContext, session: AsyncSession) -> tuple[StageResult, dict
     except LLMError:
         text, _ = await OfflineLLM().write_narrative(facts)
         engine = "template_fallback"
+
+    if status == RunStatus.APPROVED and ctx.po_number and po_amount is not None:
+        try:
+            drawdown = await apply_po_drawdown(
+                session, ctx.po_number, po_amount,
+                pct=ctx.policy["tolerance_pct"], abs_cap=ctx.policy["tolerance_abs"],
+            )
+        except DrawdownConflict as exc:  # another run consumed the balance meanwhile
+            ctx.flag("PO_OVERDRAWN", Severity.REVIEW, STAGE, f"Drawdown refused at commit: {exc}")
+            status = RunStatus.NEEDS_REVIEW
+            text, _ = await OfflineLLM().write_narrative(narrative_facts(ctx, status))
+            engine = "template_fallback"
 
     out = {
         "status": status,

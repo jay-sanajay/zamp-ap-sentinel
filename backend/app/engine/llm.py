@@ -332,7 +332,9 @@ class OfflineLLM(LLM):
 
         cur = r"(?:₹|\$|\brs\.?|\binr\b)"
         amount = r"([\d,]+(?:\.\d+)?)"
-        freight = dec(rf"freight[^\d₹]*?{cur}?\s*{amount}") if "freight" in t else None
+        freight = None
+        if "freight" in t:
+            freight = dec(rf"freight[^\d₹]*?{cur}?\s*{amount}") or dec(rf"{cur}\s*{amount}[^.%]*?freight")
         out = {
             "tolerance_pct": dec(r"([\d.]+)\s*%"),
             "tolerance_abs": None if freight else dec(rf"{cur}\s*{amount}"),

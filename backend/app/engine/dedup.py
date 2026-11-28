@@ -178,7 +178,8 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
                      expected=v.bank_last4, actual=bank)
 
     rows = (await session.execute(
-        select(InvoiceRun).where(InvoiceRun.id != ctx.run_id, InvoiceRun.status != RunStatus.REJECTED)
+        select(InvoiceRun).where(InvoiceRun.id != ctx.run_id, InvoiceRun.status != RunStatus.REJECTED,
+                                 InvoiceRun.superseded_by.is_(None))  # a re-run replaces its original
     )).scalars()
     priors = [_fingerprint_from_run(r) for r in rows]
     current = InvoiceFingerprint(

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sse_starlette.sse import EventSourceResponse
@@ -68,6 +70,7 @@ def _run_summary(r: InvoiceRun) -> dict[str, Any]:
         "violation_count": len([v for v in (r.rule_violations or []) if v.get("severity") != "INFO"]),
         "variance": (r.math_audit or {}).get("po_variance"),
         "intake": r.intake or {"channel": "upload"},
+        "superseded_by": r.superseded_by,
     }
 
 
@@ -84,6 +87,8 @@ def _run_detail(r: InvoiceRun) -> dict[str, Any]:
         "resolved_by": r.resolved_by,
         "resolved_at": r.resolved_at,
         "resolution_note": r.resolution_note,
+        "reconciliation": next((e.detail_json.get("reconciliation") for e in r.stage_events
+                                if e.stage_name == "PO_MATCH" and e.detail_json), None),
         "stages": [
             {
                 "stage_index": e.stage_index, "stage_name": e.stage_name, "status": e.status.value,
@@ -282,6 +287,82 @@ class ResolveIn(BaseModel):
     policy_scope: Literal["VENDOR", "GLOBAL"] = "VENDOR"
 
 
+async def _parse_rule(session: AsyncSession, run: InvoiceRun, text: str, scope: str):
+    if scope == "VENDOR" and run.vendor_id is None:
+        raise HTTPException(422, "This invoice has no recognised vendor; apply the rule to all vendors instead")
+    vendor_id = run.vendor_id if scope == "VENDOR" else None
+    vendor = await session.get(Vendor, vendor_id) if vendor_id else None
+    try:
+        parsed, usage = await get_llm().parse_policy(text, vendor.legal_name if vendor else None)
+    except LLMError as exc:
+        raise HTTPException(502, f"Could not parse policy rule: {exc}") from exc
+    return vendor_id, clean_override(parsed), usage
+
+
+async def _store_rule(session: AsyncSession, run: InvoiceRun, text: str, reviewer: str, parsed_rule) -> dict:
+    vendor_id, override, usage = parsed_rule
+    rule = PolicyFeedbackRule(vendor_id=vendor_id, rule_text=text, structured_override=override,
+                              created_by=reviewer, active=True)
+    session.add(rule)
+    run.total_cost_inr = ((run.total_cost_inr or Decimal("0")) + usage.cost_inr).quantize(COST_QUANT)
+    await session.flush()
+    return {"id": rule.id, "vendor_id": vendor_id, "structured_override": override}
+
+
+class PolicyIn(BaseModel):
+    policy_rule: str = Field(min_length=3, max_length=500)
+    policy_scope: Literal["VENDOR", "GLOBAL"] = "VENDOR"
+    reviewer: str = "ap.reviewer"
+
+
+@router.post("/invoices/{run_id}/policy", status_code=201)
+async def save_policy(run_id: int, body: PolicyIn, session: AsyncSession = Depends(get_session)):
+    """Teach a rule without deciding the invoice, so it can be re-run under the new policy."""
+    run = await _get_run(session, run_id)
+    if run.status != RunStatus.NEEDS_REVIEW or run.superseded_by is not None:
+        raise HTTPException(409, "Rules can be taught from an invoice that is waiting for review")
+    text = body.policy_rule.strip()
+    parsed_rule = await _parse_rule(session, run, text, body.policy_scope)
+    if not set(parsed_rule[1]) - {"summary"}:
+        raise HTTPException(422, "No limit or waiver could be read from that note. State an amount or percentage, "
+                                 "for example: accept freight up to ₹6,000")
+    rule_out = await _store_rule(session, run, text, body.reviewer, parsed_rule)
+    session.add(RunStageEvent(run_id=run.id, stage_index=7, stage_name="POLICY_SAVED", status=StageStatus.PASSED,
+                              detail_json={"reviewer": body.reviewer, "policy_rule": rule_out}, duration_ms=0))
+    await session.commit()
+    return ok({"policy_rule": rule_out}, 201)
+
+
+@router.post("/invoices/{run_id}/rerun", status_code=202)
+async def rerun_invoice(run_id: int, session: AsyncSession = Depends(get_session)):
+    """Send the stored PDF of a run awaiting review through the whole pipeline again (e.g. after a new rule)."""
+    old = await _get_run(session, run_id)
+    if old.superseded_by is not None:
+        raise HTTPException(409, f"Run {run_id} was already re-run as #{old.superseded_by}")
+    if old.status != RunStatus.NEEDS_REVIEW:
+        raise HTTPException(409, f"Only invoices waiting for review can be re-run (run {run_id} is {old.status.value})")
+    path = settings.storage_dir / f"{old.file_hash}.pdf"
+    if not path.exists():
+        raise HTTPException(409, "The original PDF is no longer stored; please upload it again")
+    data = path.read_bytes()
+    new = InvoiceRun(filename=old.filename, file_hash=old.file_hash, status=RunStatus.PROCESSING,
+                     intake={**(old.intake or {"channel": "upload"}), "rerun_of": old.id})
+    session.add(new)
+    await session.flush()
+    claimed = await session.execute(
+        update(InvoiceRun)
+        .where(InvoiceRun.id == old.id, InvoiceRun.superseded_by.is_(None), InvoiceRun.status == RunStatus.NEEDS_REVIEW)
+        .values(superseded_by=new.id).execution_options(synchronize_session=False))
+    if claimed.rowcount != 1:
+        await session.rollback()
+        raise HTTPException(409, f"Run {run_id} was just changed by someone else")
+    await session.commit()
+    events.reset_channel(new.id)
+    start_pipeline(new.id, data, new.filename)
+    return ok({"run_id": new.id, "run_ids": [new.id], "rerun_of": old.id, "status": new.status.value,
+               "stream_url": f"/api/invoices/{new.id}/stream"}, 202)
+
+
 @router.post("/invoices/{run_id}/resolve")
 async def resolve_invoice(run_id: int, body: ResolveIn, session: AsyncSession = Depends(get_session)):
     run = await _get_run(session, run_id)
@@ -289,7 +370,27 @@ async def resolve_invoice(run_id: int, body: ResolveIn, session: AsyncSession = 
     if not overridable:
         raise HTTPException(409, f"Run {run_id} is {run.status.value}; only NEEDS_REVIEW or auto-REJECTED runs "
                                  "can be resolved")
+    if run.superseded_by is not None:
+        raise HTTPException(409, f"Run {run_id} was re-run as #{run.superseded_by}; review that run instead")
     overriding_block = run.status == RunStatus.REJECTED
+
+    # Parse the rule before writing anything: the LLM call must not run inside a database write transaction.
+    parsed_rule = None
+    if body.policy_rule and body.policy_rule.strip():
+        parsed_rule = await _parse_rule(session, run, body.policy_rule.strip(), body.policy_scope)
+
+    # Claim the run with a compare-and-swap, so a double click or two reviewers can never draw a PO down twice.
+    claimed = await session.execute(
+        update(InvoiceRun)
+        .where(InvoiceRun.id == run.id, InvoiceRun.status == run.status, InvoiceRun.superseded_by.is_(None),
+               InvoiceRun.auto_decided.is_(run.auto_decided))
+        .values(status=RunStatus.APPROVED if body.action == "APPROVE" else RunStatus.REJECTED,
+                auto_decided=False, resolved_by=body.reviewer, resolved_at=datetime.now(timezone.utc),
+                resolution_note=body.note)
+        .execution_options(synchronize_session=False))
+    if claimed.rowcount != 1:
+        await session.rollback()
+        raise HTTPException(409, f"Run {run_id} was just resolved by someone else")
 
     detail: dict[str, Any] = {"action": body.action, "reviewer": body.reviewer, "note": body.note,
                               "overrode_auto_rejection": overriding_block and body.action == "APPROVE"}
@@ -307,27 +408,10 @@ async def resolve_invoice(run_id: int, body: ResolveIn, session: AsyncSession = 
         detail["warning"] = "Approved without a matched PO; no PO balance was updated"
 
     rule_out = None
-    if body.policy_rule and body.policy_rule.strip():
-        vendor_id = run.vendor_id if body.policy_scope == "VENDOR" else None
-        vendor = await session.get(Vendor, vendor_id) if vendor_id else None
-        try:
-            parsed, usage = await get_llm().parse_policy(body.policy_rule.strip(), vendor.legal_name if vendor else None)
-        except LLMError as exc:
-            raise HTTPException(502, f"Could not parse policy rule: {exc}") from exc
-        override = clean_override(parsed)
-        rule = PolicyFeedbackRule(vendor_id=vendor_id, rule_text=body.policy_rule.strip(),
-                                  structured_override=override, created_by=body.reviewer, active=True)
-        session.add(rule)
-        run.total_cost_inr = ((run.total_cost_inr or Decimal("0")) + usage.cost_inr).quantize(COST_QUANT)
-        await session.flush()
-        rule_out = {"id": rule.id, "vendor_id": vendor_id, "structured_override": override}
+    if parsed_rule is not None:
+        rule_out = await _store_rule(session, run, body.policy_rule.strip(), body.reviewer, parsed_rule)
         detail["policy_rule"] = rule_out
 
-    run.status = RunStatus.APPROVED if body.action == "APPROVE" else RunStatus.REJECTED
-    run.auto_decided = False
-    run.resolved_by = body.reviewer
-    run.resolved_at = datetime.now(timezone.utc)
-    run.resolution_note = body.note
     session.add(RunStageEvent(run_id=run.id, stage_index=7, stage_name="HUMAN_REVIEW",
                               status=StageStatus.PASSED, detail_json=detail, duration_ms=0))
     await session.commit()
@@ -360,10 +444,55 @@ async def delete_policy(policy_id: int, session: AsyncSession = Depends(get_sess
     return ok({"id": policy_id, "active": False})
 
 
+# ----------------------------------------------------------------- ERP export
+
+ERP_COLUMNS = ["vendor_id", "vendor_name", "invoice_number", "po_number", "currency", "approved_amount",
+               "approved_at", "run_id"]
+
+
+def _csv_text(value: Any) -> str:
+    """Text read from an invoice must never execute as a spreadsheet formula."""
+    text = "" if value is None else str(value)
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def _approved_at(run: InvoiceRun) -> str:
+    when = run.resolved_at or next((e.created_at for e in run.stage_events if e.stage_name == "DECISION"), None) \
+        or run.uploaded_at
+    if when.tzinfo is None:  # SQLite drops the zone; everything is stored in UTC
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@router.get("/exports/erp.csv")
+async def export_erp(session: AsyncSession = Depends(get_session)):
+    """Payment batch for NetSuite / SAP import: one row per approved invoice."""
+    runs = (await session.execute(
+        select(InvoiceRun).options(selectinload(InvoiceRun.stage_events))
+        .where(InvoiceRun.status == RunStatus.APPROVED, InvoiceRun.superseded_by.is_(None))
+        .order_by(InvoiceRun.id))).scalars().all()
+    vendors = {v.id: v.legal_name for v in (await session.execute(select(Vendor))).scalars()}
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(ERP_COLUMNS)
+    for r in runs:
+        data = r.extracted_data or {}
+        writer.writerow([
+            r.vendor_id or "", _csv_text(vendors.get(r.vendor_id) or data.get("vendor_name")),
+            _csv_text(r.invoice_number), _csv_text(r.matched_po_number),
+            _csv_text(data.get("currency") or "INR"),
+            "" if r.grand_total is None else str(r.grand_total), _approved_at(r), r.id,
+        ])
+    name = f"ap_sentinel_erp_batch_{datetime.now(timezone.utc):%Y%m%d}.csv"
+    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 # ----------------------------------------------------------------- metrics
 
 FRAUD_CODES = {"NEAR_DUPLICATE", "BANK_MISMATCH"}
-OVERBILL_CODES = {"PRICE_VARIANCE", "FREIGHT_VARIANCE", "PO_OVERDRAWN", "TOTAL_MISMATCH", "SUBTOTAL_MISMATCH", "LINE_MATH"}
+OVERBILL_CODES = {"PRICE_VARIANCE", "FREIGHT_VARIANCE", "PO_OVERDRAWN", "TOTAL_MISMATCH", "SUBTOTAL_MISMATCH", "LINE_MATH",
+                  "QTY_OVERBILLED"}
 
 
 def _protected_amount(r: InvoiceRun) -> Decimal:
@@ -384,7 +513,8 @@ def _protected_amount(r: InvoiceRun) -> Decimal:
 @router.get("/metrics")
 async def metrics(session: AsyncSession = Depends(get_session)):
     runs = list((await session.execute(
-        select(InvoiceRun).where(InvoiceRun.status != RunStatus.PROCESSING))).scalars())
+        select(InvoiceRun).where(InvoiceRun.status != RunStatus.PROCESSING,
+                                 InvoiceRun.superseded_by.is_(None)))).scalars())
     processing = (await session.execute(
         select(func.count()).select_from(InvoiceRun).where(InvoiceRun.status == RunStatus.PROCESSING))).scalar_one()
     n = len(runs)

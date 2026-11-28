@@ -15,6 +15,7 @@ from .context import RunContext, Severity, StageResult
 from .dedup import normalize_name
 from .llm import LLMError, get_llm
 from .policy import load_policy, policy_for_display
+from .reconcile import build_reconciliation
 from .validator import parse_date
 
 STAGE = "PO_MATCH"
@@ -250,6 +251,16 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
                              ctx.policy["max_freight_abs"], embedded_tax=embedded_tax,
                              remaining=po.total_amount - po.invoiced_amount_to_date)
         detail["variance"] = var
+        detail["reconciliation"] = build_reconciliation(
+            lines=ctx.lines, po_number=po.po_number, currency=po.currency, method=ctx.po_match_method,
+            po_total=po.total_amount, po_lines=po.line_items, invoiced_to_date=po.invoiced_amount_to_date,
+            po_closed=po.status == POStatus.CLOSED, variance=var, drawdown=detail.get("drawdown"),
+            match_line=_match_po_line)
+        # Pricing the billed quantity at the PO rate hides over-quantity, so it is checked on its own.
+        for over in (f for f in detail["reconciliation"]["flags"] if f["kind"] == "QTY_OVER"):
+            ctx.flag("QTY_OVERBILLED", Severity.REVIEW, STAGE,
+                     f"{over['label']} against {po.po_number} (worth {fmt_money(over['amount'], po.currency)})",
+                     delta=over["amount"])
         ctx.math_audit["po_variance"] = var["total_variance"]
         for um in var["unmatched_lines"]:
             ctx.flag("UNMATCHED_LINE", Severity.REVIEW, STAGE,
