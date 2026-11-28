@@ -43,45 +43,45 @@ D = Decimal
 
 VENDORS: list[dict] = [
     {
-        "legal_name": "Apex Industrial Supplies Inc.",
+        "legal_name": "Apex Industrial Supplies Pvt. Ltd.",
         "aliases": ["Apex Industrial", "Apex Supplies", "APEX IND. SUPPLIES", "Apex Industrial Supplies"],
-        "tax_id": "84-3920117",
+        "tax_id": "27AABCA3920K1Z7",
         "bank_last4": "4417",
         "status": VendorStatus.APPROVED,
         "payment_terms_days": 30,
     },
     {
-        "legal_name": "BlueRiver Logistics LLC",
+        "legal_name": "BlueRiver Logistics Pvt. Ltd.",
         "aliases": ["BlueRiver Logistics", "Blue River Logistics", "BRL Freight", "BlueRiver"],
-        "tax_id": "47-1856302",
+        "tax_id": "06AACCB1856M1Z3",
         "bank_last4": "9082",
         "status": VendorStatus.APPROVED,
         "payment_terms_days": 45,
         "default_tolerance_pct": D("1.00"),
-        "default_tolerance_abs": D("50.00"),
+        "default_tolerance_abs": D("4000.00"),
     },
     {
-        "legal_name": "Cobalt Cloud Services Inc.",
+        "legal_name": "Cobalt Cloud Services Pvt. Ltd.",
         "aliases": ["Cobalt Cloud", "CobaltCloud", "Cobalt Cloud Svcs", "CCS"],
-        "tax_id": "93-2271548",
+        "tax_id": "29AADCC2271P1Z5",
         "bank_last4": "3356",
         "status": VendorStatus.APPROVED,
         "payment_terms_days": 30,
     },
     {
-        "legal_name": "Northfield Office Interiors Co.",
+        "legal_name": "Northfield Office Interiors Pvt. Ltd.",
         "aliases": ["Northfield Interiors", "Northfield Office", "NOI Co."],
-        "tax_id": "26-7714093",
+        "tax_id": "33AAECN7714Q1Z9",
         "bank_last4": "6620",
         "status": VendorStatus.APPROVED,
         "payment_terms_days": 60,
         "default_tolerance_pct": D("3.00"),
-        "default_tolerance_abs": D("250.00"),
+        "default_tolerance_abs": D("20000.00"),
     },
     {
-        "legal_name": "Meridian Trade Partners Ltd.",
+        "legal_name": "Meridian Trade Partners Pvt. Ltd.",
         "aliases": ["Meridian Trade", "Meridian Trading", "MTP Ltd"],
-        "tax_id": "61-4408825",
+        "tax_id": "27AAFCM4408R1Z2",
         "bank_last4": "0193",
         "status": VendorStatus.SUSPENDED,  # bank-detail change under compliance review
         "payment_terms_days": 30,
@@ -108,108 +108,108 @@ def _po_total(lines: list[dict]) -> Decimal:
 PURCHASE_ORDERS: list[dict] = [
     {
         "po_number": "PO-2026-1001",
-        "vendor_tax_id": "84-3920117",
-        "currency": "USD",
+        "vendor_tax_id": "27AABCA3920K1Z7",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("SAF-HLM-01", "ANSI Type II safety helmet", 200, "18.50"),
-            _line("SAF-VST-02", "Class 2 hi-vis vest", 200, "12.25"),
-            _line("SAF-BT-07", "Steel-toe work boot", 50, "89.00"),
+            _line("SAF-HLM-01", "ANSI Type II safety helmet", 200, "1480.00"),
+            _line("SAF-VST-02", "Class 2 hi-vis vest", 200, "980.00"),
+            _line("SAF-BT-07", "Steel-toe work boot", 50, "7120.00"),
         ],
         "issue_date": date(2026, 10, 1),
         "expiry_date": date(2027, 3, 31),
     },
     {
         "po_number": "PO-2026-1002",
-        "vendor_tax_id": "47-1856302",
-        "currency": "USD",
+        "vendor_tax_id": "06AACCB1856M1Z3",
+        "currency": "INR",
         "status": POStatus.PARTIALLY_INVOICED,
-        "invoiced_amount_to_date": D("12000.00"),  # INV-8841, see HISTORICAL_RUNS
+        "invoiced_amount_to_date": D("960000.00"),  # INV-8841, see HISTORICAL_RUNS
         "line_items": [
-            _line("FRT-LTL-Q4", "LTL freight, Chicago-Dallas lane (monthly)", 3, "6000.00"),
-            _line("FRT-WHS-Q4", "Cross-dock warehousing (monthly)", 3, "2000.00"),
+            _line("FRT-LTL-Q4", "LTL freight, Mumbai-Delhi lane (monthly)", 3, "480000.00"),
+            _line("FRT-WHS-Q4", "Cross-dock warehousing (monthly)", 3, "160000.00"),
         ],
         "issue_date": date(2026, 9, 15),
         "expiry_date": date(2027, 1, 31),
     },
     {
         "po_number": "PO-2026-1003",
-        "vendor_tax_id": "93-2271548",
-        "currency": "USD",
+        "vendor_tax_id": "29AADCC2271P1Z5",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("CLD-RI-12M", "Reserved compute, 12-month commitment", 1, "8400.00"),
-            _line("CLD-BKP-TB", "Managed backup storage (TB-month)", 20, "45.00"),
-            _line("CLD-SUP-PRM", "Premium support, annual", 1, "1200.00"),
+            _line("CLD-RI-12M", "Reserved compute, 12-month commitment", 1, "672000.00"),
+            _line("CLD-BKP-TB", "Managed backup storage (TB-month)", 20, "3600.00"),
+            _line("CLD-SUP-PRM", "Premium support, annual", 1, "96000.00"),
         ],
         "issue_date": date(2026, 10, 20),
         "expiry_date": date(2027, 10, 19),
     },
     {
         "po_number": "PO-2026-1004",
-        "vendor_tax_id": "26-7714093",
-        "currency": "USD",
+        "vendor_tax_id": "33AAECN7714Q1Z9",
+        "currency": "INR",
         "status": POStatus.CLOSED,
         "invoiced_amount_to_date": None,  # fully invoiced -> set to total below
         "line_items": [
-            _line("FUR-DSK-SS", "Sit-stand desk, 60in", 25, "480.00"),
-            _line("FUR-CHR-ERG", "Ergonomic task chair", 25, "150.00"),
+            _line("FUR-DSK-SS", "Sit-stand desk, 60in", 25, "38400.00"),
+            _line("FUR-CHR-ERG", "Ergonomic task chair", 25, "12000.00"),
         ],
         "issue_date": date(2026, 1, 10),
         "expiry_date": date(2026, 6, 30),
     },
     {
         "po_number": "PO-2026-1005",
-        "vendor_tax_id": "93-2271548",
-        "currency": "USD",
+        "vendor_tax_id": "29AADCC2271P1Z5",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("SAAS-OBS-SEAT", "Observability platform seat, annual", 50, "36.00"),
-            _line("SAAS-ONB", "Onboarding & migration services", 1, "2500.00"),
+            _line("SAAS-OBS-SEAT", "Observability platform seat, annual", 50, "2880.00"),
+            _line("SAAS-ONB", "Onboarding & migration services", 1, "200000.00"),
         ],
         "issue_date": date(2026, 11, 2),
         "expiry_date": date(2027, 11, 1),
     },
     {
         "po_number": "PO-2026-1006",
-        "vendor_tax_id": "61-4408825",
-        "currency": "USD",
+        "vendor_tax_id": "27AAFCM4408R1Z2",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("PKG-CRT-L", "Corrugated shipping cartons, large (bundle of 100)", 45, "155.00"),
-            _line("PKG-PLT-W", "Heat-treated wooden pallets", 60, "48.25"),
+            _line("PKG-CRT-L", "Corrugated shipping cartons, large (bundle of 100)", 45, "12400.00"),
+            _line("PKG-PLT-W", "Heat-treated wooden pallets", 60, "3860.00"),
         ],
         "issue_date": date(2026, 8, 5),
         "expiry_date": date(2027, 2, 5),
     },
     {
-        # Itemised PO that the vendor bills as one bundled line with sales tax on top (sample 11).
+        # Itemised PO that the vendor bills as one bundled line with GST on top (sample 11).
         "po_number": "PO-2026-1007",
-        "vendor_tax_id": "26-7714093",
-        "currency": "USD",
+        "vendor_tax_id": "33AAECN7714Q1Z9",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("FUR-CHR-ERG", "Ergonomic task chair", 16, "350.00"),
-            _line("FUR-ARM-MON", "Dual monitor arm", 8, "75.00"),
-            _line("SVC-ASM", "Delivery and on-site assembly", 1, "400.00"),
+            _line("FUR-CHR-ERG", "Ergonomic task chair", 16, "28000.00"),
+            _line("FUR-ARM-MON", "Dual monitor arm", 8, "6000.00"),
+            _line("SVC-ASM", "Delivery and on-site assembly", 1, "32000.00"),
         ],
         "issue_date": date(2026, 11, 3),
         "expiry_date": date(2027, 5, 31),
     },
     {
-        # PO priced net of VAT; the vendor invoices with VAT embedded in its prices (sample 12).
+        # PO priced net of GST; the vendor invoices with GST embedded in its prices (sample 12).
         "po_number": "PO-2026-1008",
-        "vendor_tax_id": "84-3920117",
-        "currency": "USD",
+        "vendor_tax_id": "27AABCA3920K1Z7",
+        "currency": "INR",
         "status": POStatus.OPEN,
         "invoiced_amount_to_date": D("0.00"),
         "line_items": [
-            _line("SAF-JKT-04", "Insulated hi-vis winter jacket", 40, "90.00"),
+            _line("SAF-JKT-04", "Insulated hi-vis winter jacket", 40, "7200.00"),
         ],
         "issue_date": date(2026, 11, 5),
         "expiry_date": date(2027, 4, 30),
@@ -219,8 +219,8 @@ PURCHASE_ORDERS: list[dict] = [
 
 def _historical_inv_8841() -> dict:
     lines = [
-        {"description": "LTL freight, Chicago-Dallas lane - Oct/Nov", "qty": "1.5", "unit_price": "6000.00", "total": "9000.00", "sku": "FRT-LTL-Q4"},
-        {"description": "Cross-dock warehousing - Oct/Nov", "qty": "1.5", "unit_price": "2000.00", "total": "3000.00", "sku": "FRT-WHS-Q4"},
+        {"description": "LTL freight, Mumbai-Delhi lane - Oct/Nov", "qty": "1.5", "unit_price": "480000.00", "total": "720000.00", "sku": "FRT-LTL-Q4"},
+        {"description": "Cross-dock warehousing - Oct/Nov", "qty": "1.5", "unit_price": "160000.00", "total": "240000.00", "sku": "FRT-WHS-Q4"},
     ]
     subtotal = sum((D(li["total"]) for li in lines), D("0.00"))
     tax = D("0.00")
@@ -232,20 +232,20 @@ def _historical_inv_8841() -> dict:
         "uploaded_at": datetime(2026, 11, 4, 14, 32, tzinfo=timezone.utc),
         "status": RunStatus.APPROVED,
         "decision_summary": (
-            "Approved: BlueRiver Logistics LLC invoice INV-8841 for USD 12,000.00 matches PO-2026-1002 "
+            "Approved: BlueRiver Logistics Pvt. Ltd. invoice INV-8841 for ₹9,60,000.00 matches PO-2026-1002 "
             "(first 50% of contracted freight and warehousing). Line math verified, vendor approved, "
             "within PO remaining balance."
         ),
         "confidence_score": D("97.50"),
         "extraction_mode": ExtractionMode.TEXT_NATIVE,
         "extracted_data": {
-            "vendor_name": "BlueRiver Logistics LLC",
-            "vendor_tax_id": "47-1856302",
+            "vendor_name": "BlueRiver Logistics Pvt. Ltd.",
+            "vendor_tax_id": "06AACCB1856M1Z3",
             "invoice_number": "INV-8841",
             "invoice_date": "2026-11-03",
             "due_date": "2026-12-18",
             "po_number": "PO-2026-1002",
-            "currency": "USD",
+            "currency": "INR",
             "bank_last4": "9082",
             "line_items": lines,
             "subtotal": str(subtotal),
@@ -264,19 +264,19 @@ def _historical_inv_8841() -> dict:
             "computed_total": str(total),
             "stated_total": str(total),
             "total_delta": "0.00",
-            "po_remaining_before": "24000.00",
-            "po_remaining_after": "12000.00",
+            "po_remaining_before": "1920000.00",
+            "po_remaining_after": "960000.00",
             "passed": True,
         },
         "rule_violations": [],
         "drafted_action_email": None,
         "processing_time_ms": 8420,
-        "total_cost_usd": D("0.004210"),  # paid-equivalent estimate; Free Tier actual $0
+        "total_cost_inr": D("0.370480"),  # paid-equivalent estimate; Free Tier actual $0
         "stages": [
             ("INGEST", StageStatus.PASSED, {"pages": 1, "bytes": 48213, "extraction_mode": "TEXT_NATIVE"}, 120),
             ("EXTRACT", StageStatus.PASSED, {"engine": "gemini", "model": "gemini-3.5-flash-lite", "fields_found": 12}, 5210),
-            ("MATH_AUDIT", StageStatus.PASSED, {"line_sum": "12000.00", "total_delta": "0.00", "passed": True}, 15),
-            ("VENDOR_DEDUP", StageStatus.PASSED, {"vendor": {"id": 2, "legal_name": "BlueRiver Logistics LLC", "status": "APPROVED"}, "duplicates": {"tier1": [], "tier2": []}}, 75),
+            ("MATH_AUDIT", StageStatus.PASSED, {"line_sum": "960000.00", "total_delta": "0.00", "passed": True}, 15),
+            ("VENDOR_DEDUP", StageStatus.PASSED, {"vendor": {"id": 2, "legal_name": "BlueRiver Logistics Pvt. Ltd.", "status": "APPROVED"}, "duplicates": {"tier1": [], "tier2": []}}, 75),
             ("PO_MATCH", StageStatus.PASSED, {"po": {"po_number": "PO-2026-1002", "method": "EXPLICIT"}}, 60),
             ("DECISION", StageStatus.PASSED, {"decision": "APPROVED"}, 2940),
         ],
@@ -319,7 +319,7 @@ async def _upsert_history(session: AsyncSession) -> None:
     if exists is not None:
         return
     stages = spec.pop("stages")
-    vendor = (await session.execute(select(Vendor).where(Vendor.tax_id == "47-1856302"))).scalar_one()
+    vendor = (await session.execute(select(Vendor).where(Vendor.tax_id == "06AACCB1856M1Z3"))).scalar_one()
     run = InvoiceRun(vendor_id=vendor.id, **spec)
     for i, (name, status, detail, ms) in enumerate(stages, start=1):
         run.stage_events.append(

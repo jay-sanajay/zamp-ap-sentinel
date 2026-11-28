@@ -28,7 +28,7 @@ export interface RunSummary {
   confidence_score: Money | null;
   extraction_mode: "TEXT_NATIVE" | "VISION_OCR" | null;
   processing_time_ms: number | null;
-  total_cost_usd: Money | null;
+  total_cost_inr: Money | null;
   billing_tier: string;
   auto_decided: boolean | null;
   violation_count: number;
@@ -111,14 +111,14 @@ export interface Metrics {
   total_runs: number;
   in_progress: number;
   by_status: Record<string, number>;
-  dollars_protected: Money;
+  amount_protected: Money;
   auto_approval_rate_pct: Money;
   avg_latency_ms: number | null;
   estimated_hours_saved: Money;
   billing_tier: string;
-  actual_llm_spend_usd: Money;
-  estimated_paid_equivalent_usd: Money;
-  avg_paid_equivalent_per_invoice_usd: Money | null;
+  actual_llm_spend_inr: Money;
+  estimated_paid_equivalent_inr: Money;
+  avg_paid_equivalent_per_invoice_inr: Money | null;
 }
 
 export interface POLine {

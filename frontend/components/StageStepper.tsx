@@ -3,13 +3,14 @@
 import { ChevronDown, Radio, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { StageView, StreamMode } from "@/lib/useRunStream";
-import { cls, ms } from "@/lib/format";
+import { cls, money, ms } from "@/lib/format";
 import { Card, CardHeader, StageIcon } from "./ui";
 
 type Dict = Record<string, unknown>;
 const get = (o: unknown, ...path: string[]): unknown =>
   path.reduce<unknown>((acc, k) => (acc && typeof acc === "object" ? (acc as Dict)[k] : undefined), o);
 const s = (v: unknown): string => (v === null || v === undefined || v === "" ? "—" : String(v));
+const rs = (v: unknown): string => (v === null || v === undefined || v === "" ? "—" : money(String(v)));
 
 /** The 3-5 facts per stage an AP reviewer actually wants to see. */
 function keyFacts(name: string, d: Dict | null): [string, string][] {
@@ -32,12 +33,12 @@ function keyFacts(name: string, d: Dict | null): [string, string][] {
       ];
     case "MATH_AUDIT":
       return [
-        ["Line sum", s(d.line_sum)],
-        ["Stated subtotal", s(d.stated_subtotal)],
-        ["Computed total", s(d.computed_total)],
-        ["Stated total", s(d.stated_total)],
-        ["Total delta", s(d.total_delta)],
-        ["Tax", d.tax_treatment && d.tax_treatment !== "none" ? `${s(d.tax_amount)} (${s(d.tax_treatment)}${d.effective_tax_rate_pct ? `, ${s(d.effective_tax_rate_pct)}%` : ""})` : "none"],
+        ["Line sum", rs(d.line_sum)],
+        ["Stated subtotal", rs(d.stated_subtotal)],
+        ["Computed total", rs(d.computed_total)],
+        ["Stated total", rs(d.stated_total)],
+        ["Total delta", rs(d.total_delta)],
+        ["Tax", d.tax_treatment && d.tax_treatment !== "none" ? `${rs(d.tax_amount)} (${s(d.tax_treatment)}${d.effective_tax_rate_pct ? `, ${s(d.effective_tax_rate_pct)}%` : ""})` : "none"],
       ];
     case "VENDOR_DEDUP":
       return [
@@ -50,18 +51,18 @@ function keyFacts(name: string, d: Dict | null): [string, string][] {
     case "PO_MATCH":
       return [
         ["PO", `${s(get(d, "po", "po_number"))} · ${s(get(d, "po", "method"))}`],
-        ["Remaining before → after", `${s(get(d, "drawdown", "remaining_before"))} → ${s(get(d, "drawdown", "remaining_after"))}`],
-        ["PO ceiling", s(get(d, "drawdown", "ceiling"))],
-        ...(get(d, "drawdown", "net_of_tax") ? ([["Drawn against PO", `${s(get(d, "drawdown", "this_invoice"))} (net of tax)`]] as [string, string][]) : []),
+        ["Remaining before → after", `${rs(get(d, "drawdown", "remaining_before"))} → ${rs(get(d, "drawdown", "remaining_after"))}`],
+        ["PO ceiling", rs(get(d, "drawdown", "ceiling"))],
+        ...(get(d, "drawdown", "net_of_tax") ? ([["Drawn against PO", `${rs(get(d, "drawdown", "this_invoice"))} (net of tax)`]] as [string, string][]) : []),
         ...(get(d, "variance", "bundled") ? ([["Line items", `bundled → matched to ${s(get(d, "variance", "bundled", "matched_against"))}`]] as [string, string][]) : []),
-        ["Variance / tolerance", `${s(get(d, "variance", "total_variance"))} / ${s(get(d, "variance", "tolerance"))}`],
+        ["Variance / tolerance", `${rs(get(d, "variance", "total_variance"))} / ${rs(get(d, "variance", "tolerance"))}`],
         ["Learned rules applied", s((get(d, "policy", "applied_rules") as unknown[] | undefined)?.length ?? 0)],
       ];
     case "DECISION":
       return [
         ["Decision", s(d.decision)],
         ["Confidence", s(d.confidence_score)],
-        ["PO drawdown", get(d, "po_drawdown", "new_status") ? `${s(get(d, "po_drawdown", "new_invoiced_to_date"))} (${s(get(d, "po_drawdown", "new_status"))})` : "none"],
+        ["PO drawdown", get(d, "po_drawdown", "new_status") ? `${rs(get(d, "po_drawdown", "new_invoiced_to_date"))} (${s(get(d, "po_drawdown", "new_status"))})` : "none"],
         ["Waived by policy", ((d.waived_by_policy as string[] | undefined) ?? []).join(", ") || "none"],
       ];
     default:
@@ -143,7 +144,10 @@ export default function StageStepper({ stages, mode }: { stages: StageView[]; mo
                     {facts.length > 0 && (
                       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                         {facts.map(([k, v]) => (
-                          <div key={k} className="flex justify-between gap-2 border-b border-slate-100 py-0.5">
+                          <div
+                            key={k}
+                            className={cls("flex justify-between gap-2 border-b border-slate-100 py-0.5", v.length > 22 && "col-span-2")}
+                          >
                             <dt className="text-slate-500">{k}</dt>
                             <dd className="num truncate text-right text-slate-800">{v}</dd>
                           </div>

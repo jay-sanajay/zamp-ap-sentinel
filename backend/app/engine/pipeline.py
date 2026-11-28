@@ -66,7 +66,7 @@ async def _stage_end(session: AsyncSession, ev: RunStageEvent, label: str, resul
         "type": "stage", "stage_index": ev.stage_index, "stage_name": ev.stage_name, "label": label,
         "status": result.status.value, "duration_ms": ev.duration_ms, "detail": result.detail,
         "violations": [v.as_dict() for v in ctx.violations if v.stage == ev.stage_name],
-        "running_cost_usd": str(ctx.cost.total_usd),
+        "running_cost_inr": str(ctx.cost.total_inr),
         "billing_tier": get_settings().billing_tier,
     })
 
@@ -118,7 +118,7 @@ async def _fail_run(run_id: int, error: str) -> None:
         log.exception("could not mark run %s as failed", run_id)
     await publish(run_id, {
         "type": "complete", "status": RunStatus.NEEDS_REVIEW.value, "decision_summary": INTERRUPTED_SUMMARY,
-        "confidence_score": None, "matched_po_number": None, "processing_time_ms": None, "total_cost_usd": None,
+        "confidence_score": None, "matched_po_number": None, "processing_time_ms": None, "total_cost_inr": None,
         "billing_tier": get_settings().billing_tier, "violations": [violation], "drafted_action_email": None,
         "completed_at": datetime.now(timezone.utc).isoformat(),
     })
@@ -199,7 +199,7 @@ async def _run_pipeline(run_id: int, pdf_bytes: bytes, filename: str) -> None:
         run.invoice_number = data.get("invoice_number")
         run.grand_total = ctx.money.get("grand_total")
         run.processing_time_ms = int((time.perf_counter() - t0) * 1000)
-        run.total_cost_usd = ctx.cost.total_usd
+        run.total_cost_inr = ctx.cost.total_inr
         await session.commit()
 
         await publish(run_id, {
@@ -209,7 +209,7 @@ async def _run_pipeline(run_id: int, pdf_bytes: bytes, filename: str) -> None:
             "confidence_score": run.confidence_score,
             "matched_po_number": run.matched_po_number,
             "processing_time_ms": run.processing_time_ms,
-            "total_cost_usd": run.total_cost_usd,
+            "total_cost_inr": run.total_cost_inr,
             "billing_tier": get_settings().billing_tier,
             "violations": run.rule_violations,
             "drafted_action_email": run.drafted_action_email,

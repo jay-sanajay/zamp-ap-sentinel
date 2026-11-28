@@ -139,7 +139,7 @@ export default function HitlPanel({ run, onResolved }: { run: RunDetail; onResol
             value={rule}
             onChange={(e) => setRule(e.target.value)}
             rows={2}
-            placeholder='e.g. "For this vendor, accept freight up to $75 without review."'
+            placeholder='e.g. "For this vendor, accept freight up to ₹6,000 without review."'
             className="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:border-slate-400 focus:outline-none"
           />
           <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-600">

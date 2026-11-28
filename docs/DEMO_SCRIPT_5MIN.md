@@ -17,7 +17,7 @@ Lines under **Do** are your exact clicks.
 4. **Two browser tabs:** Tab A = Run Invoice (`/`), Tab B = Procurement Ledger (`/ledger`). Browser zoom 90%.
 5. **Rehearse once with your real key.** The live Gemini path, especially the scanned invoice, has not been run
    end to end yet (see "Honest status" in [INTERVIEW_QA_PREP.md](INTERVIEW_QA_PREP.md)). Don't let the recording be its first run.
-6. Have this rule text ready to paste: `For Cobalt Cloud, accept freight up to $75 without review.`
+6. Have this rule text ready to paste: `For Cobalt Cloud, accept freight up to ₹6,000 without review.`
 
 **Run order (it matters):** Happy Path → Split-PO → Scanned → Freight Variance → teach rule → Freight Follow-up →
 Near-Duplicate Fraud. This exact order is covered by `test_demo_script_order` in `backend/tests/test_api_engine.py`.
@@ -35,7 +35,7 @@ Near-Duplicate Fraud. This exact order is covered by `test_demo_script_order` in
 >
 > The obvious fix is to hand the PDF to an AI and ask 'should we pay this?'. I didn't do that, because a
 > language model can confidently add numbers wrong, and you can't audit a guess. So AP Sentinel splits the
-> job. Gemini does what it's good at: reading messy documents and writing explanations. Every dollar
+> job. Gemini does what it's good at: reading messy documents and writing explanations. Every rupee
 > decision is made by plain, deterministic code using exact decimal math, so the same invoice gets the same
 > answer every time, and every step is on screen."
 
@@ -55,7 +55,7 @@ Expand stage **3 Deterministic math**.
 
 **Say:**
 > "Here's the boundary. Gemini read the numbers; it didn't add them. This stage recomputes every line,
-> the subtotal and the total in exact decimals: ten thousand six hundred, delta zero point zero zero. Then
+> the subtotal and the total in exact decimals: eight lakh forty-eight thousand, delta zero point zero zero. Then
 > we check the vendor is approved, find the PO, and confirm the amount fits it."
 
 **Do:** Point at the green **APPROVED** decision card, then the **Free Tier · est. paid equiv.** badge.
@@ -79,7 +79,7 @@ Expand stage **3 Deterministic math**.
 > "Vendors often bill one PO in parts. BlueRiver already billed half of this freight PO last month."
 
 **Do:** Tab A → click **Split-PO (2nd half)**. Wait for **APPROVED**. Expand **5 PO match & policy** and point
-at *Remaining before → after: 12000.00 → 0.00*.
+at *Remaining before → after: ₹9,60,000.00 → ₹0.00*.
 
 **Say:**
 > "Here's their second invoice. The system checks the running total, not just this invoice: already billed
@@ -111,8 +111,8 @@ at *Remaining before → after: 12000.00 → 0.00*.
 **Do:** Click **Freight Variance**. Wait for **NEEDS REVIEW**. Expand **5 PO match & policy**.
 
 **Say:**
-> "Cobalt billed sixty dollars of freight that isn't on the PO. Our tolerance for this amount is thirty-six
-> dollars, so it stops and asks a human. It doesn't reject it, because freight disputes are normal, and it
+> "Cobalt billed four thousand eight hundred rupees of freight that isn't on the PO. Our tolerance for this amount is two thousand eight hundred
+> and eighty rupees, so it stops and asks a human. It doesn't reject it, because freight disputes are normal, and it
 > doesn't pay it, because nobody agreed to it."
 
 **Do:** Scroll to the **Human-in-the-loop review** panel. Point at the drafted email, click **Copy**.
@@ -120,12 +120,12 @@ at *Remaining before → after: 12000.00 → 0.00*.
 **Say:**
 > "It's already drafted the email to the vendor with the exact figures, ready to send if we want to push back."
 
-**Do:** Paste the rule into **Teach a policy rule**: `For Cobalt Cloud, accept freight up to $75 without review.`
+**Do:** Paste the rule into **Teach a policy rule**: `For Cobalt Cloud, accept freight up to ₹6,000 without review.`
 Keep *this vendor*. Click **Approve**. Point at **Policy learned, applied to future runs** and the JSON.
 
 **Say:**
-> "But say our manager knows freight under seventy-five dollars from this vendor is fine. They approve it and
-> teaches that in plain English. The AI turns it into a precise rule: freight allowance seventy-five dollars,
+> "But say our manager knows freight under six thousand rupees from this vendor is fine. They approve it and
+> teaches that in plain English. The AI turns it into a precise rule: freight allowance six thousand rupees,
 > this vendor only. Rules like this can relax a review check. They can never override a hard stop like a
 > suspended vendor or a duplicate."
 
@@ -148,12 +148,12 @@ at *PO: PO-2026-1005 · IMPLICIT_LLM* and *Learned rules applied: 1*.
 > swapped. A tired person approves that. The system flags it as a likely re-bill, and since that PO is now fully
 > billed, it's rejected outright."
 
-**Do:** Sidebar → **AP Dashboard**. Point at **Dollars Protected**, **Auto-Approval Rate**, then click **Inspect Run** on
+**Do:** Sidebar → **AP Dashboard**. Point at **Amount Protected**, **Auto-Approval Rate**, then click **Inspect Run** on
 the rejected row for two seconds, then **Audit JSON**.
 
 **Say:**
 > "The dashboard is the buyer's view: how many invoices went through untouched, how many exceptions were
-> caught, and the dollars protected: twelve thousand from that one catch. Every run keeps its full audit trail,
+> caught, and the amount protected: nine lakh sixty thousand rupees from that one catch. Every run keeps its full audit trail,
 > exportable for your auditors.
 >
 > For a company doing fifty thousand invoices a month, next I'd build three things: two-way sync with the ERP,
@@ -171,8 +171,8 @@ after the scripted sequence; none of them depends on the others.
 
 | Brief says | Click | Point at |
 |---|---|---|
-| "Line items might be itemised or bundled. Tax might be … separated" | **Bundled + Sales Tax** | Step 5: *Line items: bundled → matched to full PO*, *Drawn against PO: 6600.00 (net of tax)*; Ledger shows PO-2026-1007 at 6,600 / 6,600 |
-| "Tax might be embedded" | **VAT-Inclusive** | Step 3: *Tax 720.00 (embedded, 20.00%)*; total reconciles without adding tax twice |
+| "Line items might be itemised or bundled. Tax might be … separated" | **Bundled + GST** | Step 5: *Line items: bundled → matched to full PO*, *Drawn against PO: ₹5,28,000.00 (net of tax)*; Ledger shows PO-2026-1007 at ₹5,28,000 / ₹5,28,000 |
+| "Tax might be embedded" | **GST-Inclusive** | Step 3: *Tax ₹51,840.00 (embedded, 18.00%)*; total reconciles without adding tax twice |
 | "All by email … no invoice number, no date" | **Email: No Invoice # / Date** | The pink *Received by email from billing@cobaltcloud.example* badge, MISSING_FIELDS naming both fields, and the drafted reissue email |
 
 Open **Process Map** when they ask "walk me through your design": it shows the six stages, which steps are AI

@@ -72,7 +72,7 @@ class Vendor(Base):
     status: Mapped[VendorStatus] = mapped_column(_enum(VendorStatus), default=VendorStatus.APPROVED)
     payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
     default_tolerance_pct: Mapped[Decimal] = mapped_column(Money(5, 2), default=Decimal("2.00"))
-    default_tolerance_abs: Mapped[Decimal] = mapped_column(Money(12, 2), default=Decimal("100.00"))
+    default_tolerance_abs: Mapped[Decimal] = mapped_column(Money(12, 2), default=Decimal("8000.00"))
 
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="vendor")
 
@@ -83,7 +83,7 @@ class PurchaseOrder(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     po_number: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     vendor_id: Mapped[int] = mapped_column(ForeignKey("vendors.id"), index=True)
-    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
     total_amount: Mapped[Decimal] = mapped_column(Money(12, 2))
     invoiced_amount_to_date: Mapped[Decimal] = mapped_column(Money(12, 2), default=Decimal("0.00"))
     status: Mapped[POStatus] = mapped_column(_enum(POStatus), default=POStatus.OPEN)
@@ -116,7 +116,7 @@ class InvoiceRun(Base):
     rule_violations: Mapped[list | None] = mapped_column(JSON, nullable=True)
     drafted_action_email: Mapped[str | None] = mapped_column(Text, nullable=True)
     processing_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    total_cost_usd: Mapped[Decimal | None] = mapped_column(Money(12, 6), nullable=True)
+    total_cost_inr: Mapped[Decimal | None] = mapped_column(Money(12, 6), nullable=True)
 
     # Denormalised lookup columns (fast duplicate checks + metrics) and HITL audit trail.
     vendor_id: Mapped[int | None] = mapped_column(ForeignKey("vendors.id"), nullable=True, index=True)

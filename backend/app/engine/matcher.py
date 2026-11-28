@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import POStatus, PurchaseOrder, StageStatus
-from ..money import to_money
+from ..money import fmt_money, to_money
 from .context import RunContext, Severity, StageResult
 from .dedup import normalize_name
 from .llm import LLMError, get_llm
@@ -70,7 +70,7 @@ def check_variance(lines: list[dict], po_lines: list[dict], freight: Decimal | N
                    embedded_tax: Decimal | None = None, remaining: Decimal | None = None) -> dict[str, Any]:
     """Price + freight variance vs PO pricing. Tolerance = min(pct%, abs) of PO-priced value.
 
-    embedded_tax: VAT/GST included in the line prices; removed so goods compare net-of-tax with the PO.
+    embedded_tax: GST included in the line prices; removed so goods compare net-of-tax with the PO.
     remaining: the PO's open balance, used to recognise a bundled invoice (see below).
     """
     per_line, unmatched = [], []
@@ -216,7 +216,8 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
                  f"{po.po_number} belongs to a different vendor than the invoice issuer")
     if po.status == POStatus.CLOSED:
         ctx.flag("PO_CLOSED", Severity.BLOCK, STAGE,
-                 f"{po.po_number} is CLOSED (fully invoiced {po.invoiced_amount_to_date} of {po.total_amount})")
+                 f"{po.po_number} is CLOSED (fully invoiced {fmt_money(po.invoiced_amount_to_date, po.currency)} "
+                 f"of {fmt_money(po.total_amount, po.currency)})")
     inv_date = parse_date(data.get("invoice_date"))
     if inv_date and inv_date > po.expiry_date:
         ctx.flag("PO_EXPIRED", Severity.REVIEW, STAGE,
@@ -237,8 +238,10 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
         detail["drawdown"] = dd
         if not dd["passed"]:
             ctx.flag("PO_OVERDRAWN", Severity.REVIEW, STAGE,
-                     (f"{po.po_number}: already invoiced {dd['invoiced_to_date']} + this invoice {dd['this_invoice']} = "
-                      f"{dd['projected_invoiced']}, exceeds PO ceiling {dd['ceiling']} by {dd['over_ceiling_by']}"),
+                     (f"{po.po_number}: already invoiced {fmt_money(dd['invoiced_to_date'], po.currency)} + this invoice "
+                      f"{fmt_money(dd['this_invoice'], po.currency)} = {fmt_money(dd['projected_invoiced'], po.currency)}, "
+                      f"exceeds PO ceiling {fmt_money(dd['ceiling'], po.currency)} by "
+                      f"{fmt_money(dd['over_ceiling_by'], po.currency)}"),
                      expected=f"<= {dd['ceiling']}", actual=dd["projected_invoiced"], delta=dd["over_ceiling_by"])
 
     if ctx.lines:
@@ -250,18 +253,21 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
         ctx.math_audit["po_variance"] = var["total_variance"]
         for um in var["unmatched_lines"]:
             ctx.flag("UNMATCHED_LINE", Severity.REVIEW, STAGE,
-                     f"Line {um['line']} '{um['description']}' ({um['amount']}) is not on {po.po_number}")
+                     f"Line {um['line']} '{um['description']}' ({fmt_money(um['amount'], po.currency)}) is not on {po.po_number}")
         if not var["within_tolerance"]:
             freight_driven = Decimal(var["goods_variance"]) == ZERO and Decimal(var["freight_excess"]) > ZERO
             ctx.flag("FREIGHT_VARIANCE" if freight_driven else "PRICE_VARIANCE", Severity.REVIEW, STAGE,
-                     (f"Variance vs PO pricing is {var['total_variance']} (goods {var['goods_variance']}, "
-                      f"freight excess {var['freight_excess']}); allowed tolerance is {var['tolerance']}"),
+                     (f"Variance vs PO pricing is {fmt_money(var['total_variance'], po.currency)} "
+                      f"(goods {fmt_money(var['goods_variance'], po.currency)}, freight excess "
+                      f"{fmt_money(var['freight_excess'], po.currency)}); allowed tolerance is "
+                      f"{fmt_money(var['tolerance'], po.currency)}"),
                      expected=f"<= {var['tolerance']}", actual=var["total_variance"], delta=var["total_variance"])
 
     limit = ctx.policy.get("auto_approve_limit")
     if limit is not None and grand_total is not None and grand_total > limit:
         ctx.flag("ABOVE_AUTO_APPROVE_LIMIT", Severity.REVIEW, STAGE,
-                 f"Total {grand_total} exceeds the learned auto-approve limit {limit}",
+                 f"Total {fmt_money(grand_total, po.currency)} exceeds the learned auto-approve limit "
+                 f"{fmt_money(limit, po.currency)}",
                  expected=f"<= {limit}", actual=str(grand_total))
 
     return StageResult(ctx.stage_status(STAGE), detail)

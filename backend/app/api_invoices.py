@@ -62,7 +62,7 @@ def _run_summary(r: InvoiceRun) -> dict[str, Any]:
         "confidence_score": r.confidence_score,
         "extraction_mode": r.extraction_mode.value if r.extraction_mode else None,
         "processing_time_ms": r.processing_time_ms,
-        "total_cost_usd": r.total_cost_usd,  # paid-equivalent estimate
+        "total_cost_inr": r.total_cost_inr,  # paid-equivalent estimate
         "billing_tier": settings.billing_tier,
         "auto_decided": r.auto_decided,
         "violation_count": len([v for v in (r.rule_violations or []) if v.get("severity") != "INFO"]),
@@ -184,8 +184,8 @@ SAMPLE_HIGHLIGHTS = {
     "08_": ("Freight Variance", "freight"),
     "09_": ("Scanned (Vision OCR)", "scanned"),
     "10_": ("Freight Follow-up (after rule)", "freight2"),
-    "11_": ("Bundled + Sales Tax", "tax"),
-    "12_": ("VAT-Inclusive", "vat"),
+    "11_": ("Bundled + GST", "tax"),
+    "12_": ("GST-Inclusive", "vat"),
     "13_": ("Email: No Invoice # / Date", "email"),
 }
 
@@ -241,7 +241,7 @@ async def stream_run(run_id: int, session: AsyncSession = Depends(get_session)):
             "run_id": run_id, "type": "complete", "status": run.status.value,
             "decision_summary": run.decision_summary, "confidence_score": run.confidence_score,
             "matched_po_number": run.matched_po_number, "processing_time_ms": run.processing_time_ms,
-            "total_cost_usd": run.total_cost_usd, "violations": run.rule_violations or [],
+            "total_cost_inr": run.total_cost_inr, "violations": run.rule_violations or [],
             "drafted_action_email": run.drafted_action_email, "replay": True})}
 
     live = events.has_channel(run_id) or run.status == RunStatus.PROCESSING
@@ -318,7 +318,7 @@ async def resolve_invoice(run_id: int, body: ResolveIn, session: AsyncSession = 
         rule = PolicyFeedbackRule(vendor_id=vendor_id, rule_text=body.policy_rule.strip(),
                                   structured_override=override, created_by=body.reviewer, active=True)
         session.add(rule)
-        run.total_cost_usd = ((run.total_cost_usd or Decimal("0")) + usage.cost_usd).quantize(COST_QUANT)
+        run.total_cost_inr = ((run.total_cost_inr or Decimal("0")) + usage.cost_inr).quantize(COST_QUANT)
         await session.flush()
         rule_out = {"id": rule.id, "vendor_id": vendor_id, "structured_override": override}
         detail["policy_rule"] = rule_out
@@ -392,7 +392,7 @@ async def metrics(session: AsyncSession = Depends(get_session)):
     auto_approved = sum(1 for r in runs if r.status == RunStatus.APPROVED and r.auto_decided)
     human_touched = sum(1 for r in runs if r.auto_decided is False or r.status == RunStatus.NEEDS_REVIEW)
     latencies = [r.processing_time_ms for r in runs if r.processing_time_ms is not None]
-    costs = [r.total_cost_usd for r in runs if r.total_cost_usd is not None]
+    costs = [r.total_cost_inr for r in runs if r.total_cost_inr is not None]
     protected = sum((_protected_amount(r) for r in runs), Decimal("0.00"))
     minutes_saved = n * settings.manual_minutes_per_invoice - human_touched * settings.review_minutes_per_invoice
     total_cost = sum(costs, Decimal("0")).quantize(COST_QUANT)
@@ -400,19 +400,19 @@ async def metrics(session: AsyncSession = Depends(get_session)):
         "total_runs": n,
         "in_progress": processing,
         "by_status": by_status,
-        "dollars_protected": to_money(protected),
+        "amount_protected": to_money(protected),
         "auto_approval_rate_pct": to_money(Decimal(auto_approved) * 100 / n) if n else Decimal("0.00"),
         "avg_latency_ms": int(sum(latencies) / len(latencies)) if latencies else None,
         "estimated_hours_saved": to_money(Decimal(max(minutes_saved, 0)) / 60),
         "billing_tier": settings.billing_tier,
-        "actual_llm_spend_usd": Decimal("0.00") if settings.billing_tier == "Free Tier" else total_cost,
-        "estimated_paid_equivalent_usd": total_cost,
-        "avg_paid_equivalent_per_invoice_usd": (total_cost / len(costs)).quantize(COST_QUANT) if costs else None,
+        "actual_llm_spend_inr": Decimal("0.00") if settings.billing_tier == "Free Tier" else total_cost,
+        "estimated_paid_equivalent_inr": total_cost,
+        "avg_paid_equivalent_per_invoice_inr": (total_cost / len(costs)).quantize(COST_QUANT) if costs else None,
         "assumptions": {
             "manual_minutes_per_invoice": settings.manual_minutes_per_invoice,
             "review_minutes_per_invoice": settings.review_minutes_per_invoice,
-            "paid_equivalent_pricing": "$0.30 per 1M input tokens, $2.50 per 1M output tokens",
-            "dollars_protected": ("full total of REJECTED runs and of NEEDS_REVIEW runs held for fraud signals; "
+            "paid_equivalent_pricing": "₹26.40 per 1M input tokens, ₹220.00 per 1M output tokens (assumes ₹88 per US dollar of list price)",
+            "amount_protected": ("full total of REJECTED runs and of NEEDS_REVIEW runs held for fraud signals; "
                                   "overbilled amount for runs held on price/freight/PO-balance variance"),
         },
     })

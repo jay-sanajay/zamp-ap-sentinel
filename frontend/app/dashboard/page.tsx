@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RESET_EVENT } from "@/components/Sidebar";
 import { Button, Card, Empty, ErrorNote, PageHeader, StatusPill } from "@/components/ui";
 import { api, type Metrics, type RunSummary } from "@/lib/api";
-import { cls, downloadJson, money, ms, usd, when } from "@/lib/format";
+import { cls, downloadJson, money, ms, inr, when } from "@/lib/format";
 
 const FILTERS = ["ALL", "APPROVED", "NEEDS_REVIEW", "REJECTED", "PROCESSING"] as const;
 
@@ -81,7 +81,7 @@ export default function Dashboard() {
           sub="approved with no human touch" />
         <Kpi icon={<TriangleAlert className="h-4 w-4" />} label="Exceptions Caught" value={metrics ? String(exceptions) : "—"}
           sub={metrics ? `${metrics.by_status.NEEDS_REVIEW ?? 0} review · ${metrics.by_status.REJECTED ?? 0} rejected` : undefined} />
-        <Kpi icon={<ShieldCheck className="h-4 w-4" />} label="Dollars Protected" value={metrics ? usd(metrics.dollars_protected) : "—"}
+        <Kpi icon={<ShieldCheck className="h-4 w-4" />} label="Amount Protected" value={metrics ? inr(metrics.amount_protected) : "—"}
           sub="held, rejected or over-billing caught" tone="emerald" />
         <Kpi icon={<Timer className="h-4 w-4" />} label="Avg Latency" value={metrics ? ms(metrics.avg_latency_ms) : "—"}
           sub={metrics ? `${metrics.estimated_hours_saved} h of AP time saved` : undefined} />
@@ -89,8 +89,8 @@ export default function Dashboard() {
       {metrics && (
         <div className="mt-2 text-right text-xs text-slate-500">
           LLM: <span className="font-medium text-emerald-700">{metrics.billing_tier}</span> · actual spend{" "}
-          <span className="num">{usd(metrics.actual_llm_spend_usd)}</span> · est. paid equivalent{" "}
-          <span className="num">{usd(metrics.estimated_paid_equivalent_usd)}</span>
+          <span className="num">{inr(metrics.actual_llm_spend_inr)}</span> · est. paid equivalent{" "}
+          <span className="num">{inr(metrics.estimated_paid_equivalent_inr)}</span>
         </div>
       )}
 
@@ -156,7 +156,7 @@ export default function Dashboard() {
                     </td>
                     <td className="max-w-[200px] truncate px-3 py-2.5 text-slate-800">{r.vendor_name ?? "—"}</td>
                     <td className="num whitespace-nowrap px-3 py-2.5 text-slate-700">{r.invoice_number ?? "—"}</td>
-                    <td className="num px-3 py-2.5 text-right text-slate-900">{money(r.grand_total)}</td>
+                    <td className="num px-3 py-2.5 text-right text-slate-900">{money(r.grand_total, r.currency)}</td>
                     <td className="num px-3 py-2.5 text-slate-700">{r.matched_po_number ?? "—"}</td>
                     <td
                       className={cls(
@@ -205,7 +205,10 @@ function Kpi({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: 
         <span className="text-slate-400">{icon}</span>
         {label}
       </div>
-      <div className={cls("num mt-2 text-2xl font-semibold tracking-tight", tone === "emerald" ? "text-emerald-700" : "text-slate-900")}>
+      <div
+        className={cls("num mt-2 font-semibold tracking-tight", value.length > 11 ? "text-lg 2xl:text-2xl" : "text-2xl",
+          tone === "emerald" ? "text-emerald-700" : "text-slate-900")}
+      >
         {value}
       </div>
       {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}

@@ -9,16 +9,16 @@ from decimal import Decimal
 import pymupdf
 from PIL import Image, ImageFilter
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from .money import to_money
+from .money import fmt_money, to_money
 
-BUYER = ["Northstar Manufacturing Corp.", "Accounts Payable", "1200 Lakeshore Dr, Chicago, IL 60601"]
+BUYER = ["Northstar Manufacturing India Pvt. Ltd.", "Accounts Payable", "Hinjawadi Phase 2, Pune 411057"]
 
 
 def fmt(d: Decimal) -> str:
-    return f"{d:,.2f}"
+    return fmt_money(d).replace("₹", "")  # the PDF font has no rupee glyph
 
 
 @dataclass
@@ -32,30 +32,30 @@ class InvoiceSpec:
     po_number: str | None
     lines: list[tuple[str, str, str, str]]  # sku, description, qty, unit_price
     bank_last4: str
-    currency: str = "USD"
+    currency: str = "INR"
     tax: str = "0.00"
     freight: str = "0.00"
     subtotal_override: str | None = None
     total_override: str | None = None
     notes: list[str] = field(default_factory=list)
-    tax_label: str = "Tax:"
-    tax_inclusive: bool = False  # prices already include the tax shown (VAT-style)
+    tax_label: str = "GST:"
+    tax_inclusive: bool = False  # prices already include the tax shown (GST-inclusive)
 
 
 def render_pdf(spec: InvoiceSpec) -> bytes:
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=LETTER, invariant=1)
-    w, h = LETTER
+    c = canvas.Canvas(buf, pagesize=A4, invariant=1)
+    w, h = A4
     y = h - 60
 
     c.setFont("Helvetica-Bold", 16)
     c.drawString(50, y, spec.vendor_name)
     c.setFont("Helvetica", 9)
     c.drawString(50, y - 14, spec.vendor_address)
-    c.drawString(50, y - 26, f"Tax ID: {spec.tax_id}")
+    c.drawString(50, y - 26, f"GSTIN: {spec.tax_id}")
     c.setFont("Helvetica-Bold", 22)
     c.setFillColor(colors.HexColor("#1f3a5f"))
-    c.drawRightString(w - 50, y, "INVOICE")
+    c.drawRightString(w - 50, y, "TAX INVOICE")
     c.setFillColor(colors.black)
 
     y -= 70
@@ -116,7 +116,7 @@ def render_pdf(spec: InvoiceSpec) -> bytes:
 
     c.setFont("Helvetica", 9)
     y -= 50
-    c.drawString(50, y, f"Payment terms: due by {spec.due_date}. Remit by ACH to account ending {spec.bank_last4}.")
+    c.drawString(50, y, f"Payment terms: due by {spec.due_date}. Remit by NEFT/RTGS to account ending {spec.bank_last4}.")
     for i, n in enumerate(spec.notes):
         c.drawString(50, y - 14 * (i + 1), n)
     c.showPage()

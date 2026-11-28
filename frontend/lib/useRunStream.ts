@@ -29,7 +29,7 @@ export interface CompleteEvent {
   confidence_score: string | null;
   matched_po_number: string | null;
   processing_time_ms: number | null;
-  total_cost_usd: string | null;
+  total_cost_inr: string | null;
   billing_tier?: string;
   violations: Violation[];
   drafted_action_email: string | null;
@@ -136,7 +136,7 @@ export function useRunStream(runId: number | null) {
             confidence_score: run.confidence_score,
             matched_po_number: run.matched_po_number,
             processing_time_ms: run.processing_time_ms,
-            total_cost_usd: run.total_cost_usd,
+            total_cost_inr: run.total_cost_inr,
             billing_tier: run.billing_tier,
             violations: run.rule_violations,
             drafted_action_email: run.drafted_action_email,

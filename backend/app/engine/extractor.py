@@ -43,5 +43,5 @@ async def run(ctx: RunContext) -> StageResult:
         "grand_total": data.get("grand_total"),
         "field_confidence": ctx.field_confidence,
         "tokens": {"input": usage.input_tokens, "output": usage.output_tokens},
-        "cost_usd": str(usage.cost_usd),  # paid-equivalent estimate (Free Tier: $0 actual)
+        "cost_inr": str(usage.cost_inr),  # paid-equivalent estimate (Free Tier: ₹0 actual)
     })

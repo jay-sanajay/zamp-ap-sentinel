@@ -182,7 +182,7 @@ export default function Ledger() {
               <th className="px-4 py-2.5 font-medium">Vendor</th>
               <th className="px-4 py-2.5 font-medium">Status</th>
               <th className="px-4 py-2.5 font-medium">Aliases</th>
-              <th className="px-4 py-2.5 font-medium">Tax ID</th>
+              <th className="px-4 py-2.5 font-medium">GSTIN</th>
               <th className="px-4 py-2.5 font-medium">Bank</th>
               <th className="px-4 py-2.5 text-right font-medium">Terms</th>
               <th className="px-4 py-2.5 text-right font-medium">Tolerance</th>
@@ -208,7 +208,7 @@ export default function Ledger() {
                 <td className="num px-4 py-3 text-slate-600">•••• {v.bank_last4}</td>
                 <td className="num px-4 py-3 text-right text-slate-600">Net {v.payment_terms_days}</td>
                 <td className="num px-4 py-3 text-right text-slate-600">
-                  {v.default_tolerance_pct}% / ${money(v.default_tolerance_abs)}
+                  {v.default_tolerance_pct}% / {money(v.default_tolerance_abs)}
                 </td>
               </tr>
             ))}

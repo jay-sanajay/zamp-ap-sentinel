@@ -3,14 +3,14 @@
 import { Clock, Coins, FileSearch, Gauge, Loader2, Mail, Receipt } from "lucide-react";
 import type { RunDetail, Violation } from "@/lib/api";
 import type { CompleteEvent } from "@/lib/useRunStream";
-import { cls, money, ms, usd } from "@/lib/format";
+import { cls, money, ms, inr } from "@/lib/format";
 import { Card, StatusPill } from "./ui";
 
 export default function DecisionCard({ complete, run }: { complete: CompleteEvent | null; run: RunDetail | null }) {
   const status = run?.status && run.status !== "PROCESSING" ? run.status : complete?.status;
   const summary = run?.decision_summary ?? complete?.decision_summary;
   const violations: Violation[] = (run?.rule_violations ?? complete?.violations ?? []).filter((v) => v.severity !== "INFO");
-  const cost = run?.total_cost_usd ?? complete?.total_cost_usd ?? null;
+  const cost = run?.total_cost_inr ?? complete?.total_cost_inr ?? null;
   const tier = run?.billing_tier ?? complete?.billing_tier ?? "Free Tier";
   const latency = run?.processing_time_ms ?? complete?.processing_time_ms ?? null;
 
@@ -108,7 +108,7 @@ export default function DecisionCard({ complete, run }: { complete: CompleteEven
             <Coins className="h-3.5 w-3.5 text-emerald-700" />
             <span className="text-xs font-semibold text-emerald-800">{tier}</span>
             <span className="text-xs text-emerald-700">
-              est. paid equiv. <span className="num">{usd(cost)}</span>
+              est. paid equiv. <span className="num">{inr(cost)}</span>
             </span>
           </div>
         </div>

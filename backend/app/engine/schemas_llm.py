@@ -79,7 +79,7 @@ class InvoiceExtraction(BaseModel):
     tax_amount: Optional[str] = None
     tax_inclusive: Optional[bool] = Field(
         None, description="true if the printed prices/subtotal already INCLUDE the tax shown (e.g. 'prices include "
-                          "VAT'); false if tax is added on top of the subtotal; null if no tax is shown")
+                          "GST'); false if tax is added on top of the subtotal; null if no tax is shown")
     shipping_freight: Optional[str] = None
     grand_total: Optional[str] = None
     field_confidence: FieldConfidence

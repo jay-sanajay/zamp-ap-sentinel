@@ -30,7 +30,7 @@ recompute everything ourselves.
   `SUBTOTAL_MISMATCH` and `TOTAL_MISMATCH` with exact string deltas.
 - **Storage is exact too.** The `Money` TypeDecorator stores NUMERIC(12,2) on Postgres and canonical
   strings on SQLite. `ExactJSONResponse` stops FastAPI turning Decimals into floats in API responses.
-- **The proof.** Sample 07 overstates the total by exactly $50.00, and the system catches it to the
+- **The proof.** Sample 07 overstates the total by exactly ₹4,000.00, and the system catches it to the
   cent. `tests/test_math.py` covers the edge cases.
 
 **Follow-up you may get, "isn't that a lot of plumbing?":** Yes, and that is the point. The ~150
@@ -88,9 +88,9 @@ Here are the checks a misread digit has to get past:
 
 | Misread | What catches it | Where |
 |---|---|---|
-| Unit price 36.00 read as 38.00 | qty × unit ≠ line total → `LINE_MATH`; price differs from PO line → `PRICE_VARIANCE` | `audit_math`, `check_variance` |
-| Line total 900.00 read as 960.00 | Lines no longer sum to subtotal → `SUBTOTAL_MISMATCH` | `audit_math` |
-| Grand total 960 read as 980 | subtotal + tax + freight ≠ total → `TOTAL_MISMATCH` | `audit_math` |
+| Unit price 2,880 read as 2,380 | qty × unit ≠ line total → `LINE_MATH`; price differs from PO line → `PRICE_VARIANCE` | `audit_math`, `check_variance` |
+| Line total 72,000 read as 76,000 | Lines no longer sum to subtotal → `SUBTOTAL_MISMATCH` | `audit_math` |
+| Grand total 76,800 read as 78,600 | subtotal + tax + freight ≠ total → `TOTAL_MISMATCH` | `audit_math` |
 | Consistent misread on every figure | Total exceeds PO remaining + tolerance → `PO_OVERDRAWN`; doesn't match PO lines → variance | `check_drawdown`, `check_variance` |
 | Model unsure | Per-field confidence < 0.70 on a mandatory field → `LOW_CONFIDENCE` | `engine/extractor.py` (`LOW_CONFIDENCE = 0.70`) |
 | Invoice number misread | Could slip past tier-1 dedup, but tier-2 near-dup (same vendor, same total, ±14 days, >85% line overlap) still fires | `find_duplicates` in `engine/dedup.py` |
@@ -122,11 +122,11 @@ up is mostly an infrastructure change, not a rewrite.
 
 **The arithmetic:** 50k a month is about 1,700 a day, or roughly 3,400–5,000 calls a day, with
 month-end peaks. That is well beyond free-tier quotas, so production means a paid Gemini tier
-or Vertex AI. The dashboard already shows a **paid-equivalent cost** at $0.30 in / $2.50 out
+or Vertex AI. The dashboard already shows a **paid-equivalent cost** at ₹26.40 in / ₹220.00 out
 per MTok (`engine/costs.py`).
 
 **Rough cost (an estimate, not measured):** With about 3k input and 600 output tokens per invoice,
-that is roughly $0.0024 per invoice, or about $120 a month at 50k. We have no live token counts yet,
+that is roughly ₹0.21 per invoice, or about ₹10,500 a month at 50k. We have no live token counts yet,
 so this must be measured in a pilot.
 
 **What changes for scale:**
@@ -215,16 +215,16 @@ what that structure is allowed to change.
 - **Sanitised after parsing.** `clean_override()` parses numbers to non-negative Decimals, drops any
   rule not in `WAIVABLE_RULES`, and truncates the summary.
 - **Limits beat waivers.** `POLICY_SYSTEM` tells the model to prefer numeric limits.
-  "Accept freight up to $75" becomes `max_freight_abs: 75.00`, not a blanket waiver. Freight
-  above $75 is still measured against the normal tolerance, so $120 of freight (excess $45 against
-  a $36 tolerance) goes back to review. `test_freight_variance_and_learned_allowance` in
+  "Accept freight up to ₹6,000" becomes `max_freight_abs: 6000.00`, not a blanket waiver. Freight
+  above ₹6,000 is still measured against the normal tolerance, so ₹9,600 of freight (excess ₹3,600 against
+  a ₹2,880 tolerance) goes back to review. `test_freight_variance_and_learned_allowance` in
   `tests/test_math.py` covers this.
 - **Scoped to one vendor and reversible.** Each rule lives on that vendor in `PolicyFeedbackRule`
   and is shown on the Policies page. `DELETE /api/policies/{id}` soft-deletes it, and the run ledger
   records who resolved what (`resolved_by`, `resolution_note`).
 - **Can't become a fraud bypass.** BLOCK checks are never waivable.
 
-**Production additions:** a second approver for any rule above a dollar threshold, an expiry date on
+**Production additions:** a second approver for any rule above a rupee threshold, an expiry date on
 rules, and a weekly report of invoices auto-approved *because of* a learned rule.
 
 ---
@@ -264,7 +264,7 @@ it ran against a deterministic offline stand-in for Gemini. Here is exactly what
 proven.
 
 **Proven (automated, `cd backend && pytest -q` → 84 passed):**
-- **Tax, bundling and email intake** (`tests/test_robustness.py`): sales tax on top and VAT embedded
+- **Tax, bundling and email intake** (`tests/test_robustness.py`): GST on top and GST embedded
   both reconcile and draw the PO net of tax, a bundled line is matched only when it equals the PO, an
   implausible tax rate is flagged, and `.eml` files with one, two or no PDFs are handled.
 - **Messy and missing input never crashes** (`tests/test_robustness.py`): missing or garbage
@@ -320,15 +320,16 @@ proven.
 
 **Short answer:** Gemini reports the tax and whether the prices already include it (`tax_inclusive`
 in `InvoiceExtraction`). The code then does the rest:
-- **The math audit adapts.** `audit_math` adds tax on top only when it is separate, so a VAT-inclusive
+- **The math audit adapts.** `audit_math` adds tax on top only when it is separate, so a GST-inclusive
   invoice isn't flagged for "missing" tax.
 - **Tax never eats PO budget.** POs are assumed to be issued net of tax (an assumption on the Process
   Map), so `ctx.money["po_amount"] = total − tax` is what `check_drawdown` and `apply_po_drawdown` use.
 - **Embedded tax is removed before comparing goods prices.** `check_variance(embedded_tax=…)` strips it
   first.
-- **Implausible tax is flagged.** A rate above 25% raises `TAX_RATE_UNUSUAL`.
+- **Implausible tax is flagged.** A rate above 40% (the highest GST slab) raises `TAX_RATE_UNUSUAL`.
 
-Samples 11 (sales tax on top, bundled line) and 12 (VAT included) show both cases live.
+Samples 11 (GST on top, bundled line) and 12 (GST included) show both cases live.
 
-**Honest status:** The offline parser detects "VAT included" with a regex. Whether live Gemini sets
-`tax_inclusive` reliably on real vendor layouts is untested.
+**Honest status:** The offline parser detects "GST included" with a regex. Whether live Gemini sets
+`tax_inclusive` reliably on real vendor layouts is untested. CGST and SGST printed as separate lines are not modelled:
+the schema has one tax field.

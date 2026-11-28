@@ -33,21 +33,21 @@ def test_third_invoice_after_po_consumed_fails():
 
 @pytest.mark.anyio
 async def test_atomic_drawdown_updates_balance_and_status(db):
-    res = await apply_po_drawdown(db, "PO-2026-1002", D("12000.00"), pct=D("1.00"), abs_cap=D("50.00"))
+    res = await apply_po_drawdown(db, "PO-2026-1002", D("960000.00"), pct=D("1.00"), abs_cap=D("4000.00"))
     await db.commit()
-    assert res["new_status"] == "CLOSED" and res["new_invoiced_to_date"] == "24000.00"
+    assert res["new_status"] == "CLOSED" and res["new_invoiced_to_date"] == "1920000.00"
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.po_number == "PO-2026-1002")
                            .execution_options(populate_existing=True))).scalar_one()
-    assert po.invoiced_amount_to_date == D("24000.00") and po.status == POStatus.CLOSED
+    assert po.invoiced_amount_to_date == D("1920000.00") and po.status == POStatus.CLOSED
     with pytest.raises(DrawdownConflict):
-        await apply_po_drawdown(db, "PO-2026-1002", D("100.00"), pct=D("1.00"), abs_cap=D("50.00"))
+        await apply_po_drawdown(db, "PO-2026-1002", D("8000.00"), pct=D("1.00"), abs_cap=D("4000.00"))
 
 
 @pytest.mark.anyio
 async def test_partial_drawdown_marks_partially_invoiced(db):
-    res = await apply_po_drawdown(db, "PO-2026-1001", D("4450.00"), pct=D("2.00"), abs_cap=D("100.00"))
+    res = await apply_po_drawdown(db, "PO-2026-1001", D("356000.00"), pct=D("2.00"), abs_cap=D("8000.00"))
     await db.commit()
-    assert res["new_status"] == "PARTIALLY_INVOICED" and res["remaining_after"] == "6150.00"
+    assert res["new_status"] == "PARTIALLY_INVOICED" and res["remaining_after"] == "492000.00"
 
 
 # --------------------------------------------------------------- duplicates
@@ -105,17 +105,17 @@ def test_other_vendor_never_matches():
 
 
 def test_line_overlap_by_description_when_no_sku():
-    a = [{"sku": None, "description": "LTL freight Chicago Dallas", "total": D("10.00")}]
-    b = [{"sku": None, "description": "LTL Freight - Chicago/Dallas", "total": D("10.00")}]
+    a = [{"sku": None, "description": "LTL freight Mumbai Delhi", "total": D("10.00")}]
+    b = [{"sku": None, "description": "LTL Freight - Mumbai/Delhi", "total": D("10.00")}]
     assert line_overlap(a, b) == 1.0
 
 
 @pytest.mark.anyio
 async def test_vendor_resolution(db):
     vendors = list((await db.execute(select(Vendor))).scalars())
-    assert match_vendor("Blue River Logistics", None, vendors).vendor.legal_name == "BlueRiver Logistics LLC"
+    assert match_vendor("Blue River Logistics", None, vendors).vendor.legal_name == "BlueRiver Logistics Pvt. Ltd."
     assert match_vendor("APEX INDUSTRIAL SUPPLIES, INC", None, vendors).method in ("EXACT", "ALIAS")
     fuzzy = match_vendor("Cobalt Cloud Servces Inc", None, vendors)
-    assert fuzzy.vendor.legal_name == "Cobalt Cloud Services Inc." and fuzzy.method == "FUZZY"
+    assert fuzzy.vendor.legal_name == "Cobalt Cloud Services Pvt. Ltd." and fuzzy.method == "FUZZY"
     assert match_vendor("Totally Unknown Widgets", None, vendors).vendor is None
-    assert match_vendor("garbled", "61-4408825", vendors).method == "TAX_ID"
+    assert match_vendor("garbled", "27AAFCM4408R1Z2", vendors).method == "TAX_ID"

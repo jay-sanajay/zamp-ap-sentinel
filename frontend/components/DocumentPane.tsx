@@ -8,7 +8,7 @@ import { Card, ConfidenceBadge, Empty } from "./ui";
 
 const HEADER_FIELDS: [keyof ExtractedData, string][] = [
   ["vendor_name", "Vendor"],
-  ["vendor_tax_id", "Tax ID"],
+  ["vendor_tax_id", "GSTIN"],
   ["invoice_number", "Invoice #"],
   ["invoice_date", "Invoice date"],
   ["due_date", "Due date"],
@@ -134,8 +134,8 @@ export default function DocumentPane({
                     <td className="num py-1.5 pr-2 text-xs text-slate-600">{show(li.sku) ?? "—"}</td>
                     <td className="py-1.5 pr-2 text-slate-800">{show(li.description) ?? "—"}</td>
                     <td className="num py-1.5 text-right">{show(li.qty) ?? "—"}</td>
-                    <td className="num py-1.5 text-right">{money(li.unit_price)}</td>
-                    <td className="num py-1.5 text-right">{money(li.total)}</td>
+                    <td className="num py-1.5 text-right">{money(li.unit_price, extracted.currency)}</td>
+                    <td className="num py-1.5 text-right">{money(li.total, extracted.currency)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -150,7 +150,7 @@ export default function DocumentPane({
                   <tr key={k}>
                     <td className="py-1.5 text-slate-500">{label}</td>
                     <td className={cls("num py-1.5 text-right", k === "grand_total" && "font-semibold")}>
-                      {money(extracted[k] as string | null)}
+                      {money(extracted[k] as string | null, extracted.currency)}
                     </td>
                     <td className="w-16 py-1.5 text-right">
                       <ConfidenceBadge value={conf[k as string]} />

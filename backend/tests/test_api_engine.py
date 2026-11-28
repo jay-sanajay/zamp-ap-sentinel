@@ -52,14 +52,14 @@ def test_hitl_resolve_learns_policy_and_applies_it(client, invoice_files):
 
     r = client.post(f"/api/invoices/{run_id}/resolve", json={
         "action": "APPROVE", "reviewer": "dana.ap", "note": "freight agreed by phone",
-        "policy_rule": "For Cobalt Cloud, accept freight up to $75 without review.",
+        "policy_rule": "For Cobalt Cloud, accept freight up to ₹6,000 without review.",
     })
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["run"]["status"] == "APPROVED" and body["run"]["auto_decided"] is False
-    assert body["policy_rule"]["structured_override"]["max_freight_abs"] == "75.00"
+    assert body["policy_rule"]["structured_override"]["max_freight_abs"] == "6000.00"
     assert "waive_rules" not in body["policy_rule"]["structured_override"]  # a limit, not a blanket waiver
-    assert client.get("/api/pos/PO-2026-1005").json()["invoiced_amount_to_date"] == "1860.00"
+    assert client.get("/api/pos/PO-2026-1005").json()["invoiced_amount_to_date"] == "148800.00"
     assert client.post(f"/api/invoices/{run_id}/resolve", json={"action": "REJECT"}).status_code == 409
 
     policies = client.get("/api/policies").json()
@@ -71,7 +71,7 @@ def test_hitl_resolve_learns_policy_and_applies_it(client, invoice_files):
 
     spec = next(c[3] for c in CASES if c[0].startswith("08_"))
     spec.invoice_number, spec.invoice_date = "CC-2026-3499", "2026-12-20"
-    spec.lines = [("SAAS-OBS-SEAT", "Observability platform seat, annual", "25", "36.00")]  # 900 + 60 freight
+    spec.lines = [("SAAS-OBS-SEAT", "Observability platform seat, annual", "25", "2880.00")]  # 72,000 + 4,800 freight
     r = client.post("/api/invoices/upload", files={"file": ("again.pdf", render_pdf(spec), "application/pdf")})
     events = _stream(client, r.json()["run_id"])
     assert events[-1]["status"] == "APPROVED", events[-1]["violations"]
@@ -87,8 +87,8 @@ def test_metrics(client, invoice_files):
     assert m["total_runs"] == 4  # + seeded INV-8841
     assert m["by_status"] == {"APPROVED": 2, "NEEDS_REVIEW": 1, "REJECTED": 1}
     assert m["auto_approval_rate_pct"] == "50.00"
-    # rejected Northfield 2,400.00 + near-duplicate held 12,000.00
-    assert D(m["dollars_protected"]) == D("14400.00")
+    # rejected Northfield 1,92,000 + near-duplicate held 9,60,000
+    assert D(m["amount_protected"]) == D("1152000.00")
     assert D(m["estimated_hours_saved"]) == D("0.75")  # (4*12 - 1*3) / 60
     assert m["avg_latency_ms"] is not None
 
@@ -148,9 +148,9 @@ async def test_gemini_retries_429_with_backoff_and_uses_structured_json(monkeypa
         cfg = kw["config"]
         assert cfg.response_mime_type == "application/json" and cfg.response_schema is Narrative
         assert cfg.temperature is None and cfg.top_p is None
-    # paid-equivalent: 1000 in * 0.30/M + (150 + 50 thinking) out * 2.50/M
+    # paid-equivalent: 1000 in * 26.40/M + (150 + 50 thinking) out * 220.00/M
     assert usage.input_tokens == 1000 and usage.output_tokens == 200
-    assert usage.cost_usd == D("0.000800")
+    assert usage.cost_inr == D("0.070400")
 
 
 @pytest.mark.anyio
@@ -182,7 +182,7 @@ async def test_extraction_model_env_override_and_pydantic_schema(monkeypatch):
 
     seen = {}
     payload = InvoiceExtraction(
-        vendor_name="Apex Industrial Supplies Inc.", invoice_number="INV-1", grand_total="10.00",
+        vendor_name="Apex Industrial Supplies Pvt. Ltd.", invoice_number="INV-1", grand_total="800.00",
         field_confidence={f: 0.9 for f in InvoiceExtraction.model_fields["field_confidence"].annotation.model_fields},
     )
 
@@ -197,7 +197,7 @@ async def test_extraction_model_env_override_and_pydantic_schema(monkeypatch):
     client.settings = settings
     data, usage = await client.extract_invoice("some text", [b"\x89PNG fake"])
     assert seen["model"] == "gemini-3.8-flash" and seen["config"].response_schema is InvoiceExtraction
-    assert data["grand_total"] == "10.00" and isinstance(data["line_items"], list)
+    assert data["grand_total"] == "800.00" and isinstance(data["line_items"], list)
     assert len(seen["contents"]) == 3  # image part + text + instruction
 
 
@@ -227,7 +227,7 @@ def test_run_summary_has_variance(client, invoice_files):
     run_id = client.post("/api/samples/08_freight_variance_cobalt.pdf/run").json()["run_id"]
     _stream(client, run_id)
     row = next(r for r in client.get("/api/invoices").json() if r["id"] == run_id)
-    assert row["variance"] == "60.00"
+    assert row["variance"] == "4800.00"
 
 
 def test_upload_validation_type_and_size(client, monkeypatch):
@@ -284,18 +284,18 @@ def test_demo_script_order(client, invoice_files):
 
     assert run("01_happy_path_apex_PO-1001.pdf")[1]["status"] == "APPROVED"
     assert run("03_split_po_blueriver_second_half.pdf")[1]["status"] == "APPROVED"
-    assert client.get("/api/pos/PO-2026-1002").json()["invoiced_amount_to_date"] == "24000.00"
+    assert client.get("/api/pos/PO-2026-1002").json()["invoiced_amount_to_date"] == "1920000.00"
     assert run("09_scanned_cobalt_vision.pdf")[1]["status"] == "NEEDS_REVIEW"  # offline cannot read scans
     rid, ev = run("08_freight_variance_cobalt.pdf")
     assert ev["status"] == "NEEDS_REVIEW" and ev["drafted_action_email"]
     client.post(f"/api/invoices/{rid}/resolve", json={
-        "action": "APPROVE", "policy_rule": "For Cobalt Cloud, accept freight up to $75 without review."})
+        "action": "APPROVE", "policy_rule": "For Cobalt Cloud, accept freight up to ₹6,000 without review."})
     _, ev = run("10_freight_followup_cobalt.pdf")
     assert ev["status"] == "APPROVED" and ev["matched_po_number"] == "PO-2026-1005"
     _, ev = run("02_near_duplicate_blueriver.pdf")
     assert ev["status"] == "REJECTED"
     assert {"NEAR_DUPLICATE", "PO_CLOSED"} <= {v["code"] for v in ev["violations"]}
-    assert client.get("/api/metrics").json()["dollars_protected"] == "12000.00"
+    assert client.get("/api/metrics").json()["amount_protected"] == "960000.00"
 
 
 def test_live_mode_capacity_on_po_1005():
@@ -305,7 +305,7 @@ def test_live_mode_capacity_on_po_1005():
     from app.engine.matcher import check_drawdown
 
     invoiced = D("0.00")
-    for amount in (D("900.00"), D("1860.00"), D("960.00")):  # 09 scan, 08 freight (HITL), 10 follow-up
-        dd = check_drawdown(D("4300.00"), invoiced, amount, D("2.00"), D("100.00"))
+    for amount in (D("72000.00"), D("148800.00"), D("76800.00")):  # 09 scan, 08 freight (HITL), 10 follow-up
+        dd = check_drawdown(D("344000.00"), invoiced, amount, D("2.00"), D("8000.00"))
         assert dd["passed"]
         invoiced += amount

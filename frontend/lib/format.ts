@@ -1,4 +1,5 @@
-/** Format an exact decimal string with thousands separators, without converting through float. */
+/** Format an exact decimal string as rupees with Indian (lakh/crore) grouping, without converting through
+ *  float. A foreign-currency invoice keeps its ISO code instead of the rupee sign. */
 export function money(raw: string | number | null | undefined, currency?: string | null): string {
   if (raw === null || raw === undefined || raw === "") return "—";
   const value = String(raw).trim();
@@ -6,17 +7,15 @@ export function money(raw: string | number | null | undefined, currency?: string
   if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
   const neg = value.startsWith("-");
   const [int, frac = ""] = value.replace("-", "").split(".");
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const grouped = int.replace(/\B(?=(\d{2})*\d{3}$)/g, ",");
   const decimals = frac.length >= 2 ? frac : frac.padEnd(2, "0");
-  const out = `${neg ? "-" : ""}${grouped}.${decimals}`;
-  return currency ? `${currency} ${out}` : out;
+  const code = (currency || "INR").toUpperCase();
+  return `${neg ? "-" : ""}${code === "INR" ? "₹" : `${code} `}${grouped}.${decimals}`;
 }
 
-export function usd(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined || raw === "") return "$0.00";
-  const value = String(raw);
-  const neg = value.startsWith("-");
-  return `${neg ? "-" : ""}$${money(value.replace("-", ""))}`;
+/** Rupee amount that shows zero rather than a dash when absent (cost badges and KPIs). */
+export function inr(raw: string | number | null | undefined): string {
+  return raw === null || raw === undefined || raw === "" ? "₹0.00" : money(raw);
 }
 
 /** Display-only ratio for progress bars (precision irrelevant there). */
@@ -33,7 +32,7 @@ export function ms(v: number | null | undefined): string {
 
 export function when(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function cls(...parts: (string | false | null | undefined)[]): string {

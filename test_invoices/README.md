@@ -11,12 +11,12 @@ after `POST /api/reset-demo` (order matters: 03 consumes the rest of PO-2026-100
 | 04_implicit_po_cobalt.pdf | APPROVED | No PO number; inferred as PO-2026-1003, not decoy PO-2026-1005 |
 | 05_closed_po_northfield.pdf | REJECTED | Billed against closed/expired PO-2026-1004 |
 | 06_suspended_vendor_meridian.pdf | REJECTED | SUSPENDED vendor, plus remit account changed |
-| 07_math_error_cobalt.pdf | NEEDS_REVIEW | Total Due overstated by 50.00 |
-| 08_freight_variance_cobalt.pdf | NEEDS_REVIEW | 60.00 freight not on PO (tolerance 36.00). Good HITL demo: approve with "accept freight up to $75" |
-| 09_scanned_cobalt_vision.pdf | APPROVED live / NEEDS_REVIEW offline | Image-only scan, VISION_OCR path ($900 on PO-2026-1005) |
-| 10_freight_followup_cobalt.pdf | APPROVED after 08's rule / NEEDS_REVIEW before | New Cobalt invoice, no PO number, 60.00 freight: proves the learned $75 freight limit |
-| 11_bundled_sales_tax_northfield.pdf | APPROVED | One bundled line for itemised PO-2026-1007, 8.25% sales tax on top; drawn down net of tax (6,600.00) |
-| 12_vat_inclusive_apex.pdf | APPROVED | Prices include 20% VAT; total = subtotal; PO-2026-1008 drawn net of VAT (3,600.00) |
+| 07_math_error_cobalt.pdf | NEEDS_REVIEW | Total Due overstated by ₹4,000.00 |
+| 08_freight_variance_cobalt.pdf | NEEDS_REVIEW | ₹4,800 freight not on PO (tolerance ₹2,880). Good HITL demo: approve with "accept freight up to ₹6,000" |
+| 09_scanned_cobalt_vision.pdf | APPROVED live / NEEDS_REVIEW offline | Image-only scan, VISION_OCR path (₹72,000 on PO-2026-1005) |
+| 10_freight_followup_cobalt.pdf | APPROVED after 08's rule / NEEDS_REVIEW before | New Cobalt invoice, no PO number, ₹4,800 freight: proves the learned ₹6,000 freight limit |
+| 11_bundled_gst_northfield.pdf | APPROVED | One bundled line for itemised PO-2026-1007, 18% GST on top; drawn down net of tax (₹5,28,000.00) |
+| 12_gst_inclusive_apex.pdf | APPROVED | Prices include 18% GST; total = subtotal; PO-2026-1008 drawn net of GST (₹2,88,000.00) |
 | 13_email_missing_number_and_date_cobalt.eml | NEEDS_REVIEW | Vendor email with the invoice attached; no invoice number or date printed |
 
 Uploading any file twice is rejected as an exact duplicate (SHA-256).

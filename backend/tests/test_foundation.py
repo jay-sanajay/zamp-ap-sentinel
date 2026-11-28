@@ -25,7 +25,7 @@ def test_vendors_seeded(client):
     assert statuses.count("APPROVED") == 4 and statuses.count("SUSPENDED") == 1
     assert all(v["aliases"] for v in vendors)
     assert vendors[0]["default_tolerance_pct"] == "2.00"
-    assert vendors[0]["default_tolerance_abs"] == "100.00"
+    assert vendors[0]["default_tolerance_abs"] == "8000.00"
 
 
 def test_pos_seeded_with_exact_money(client):
@@ -40,7 +40,7 @@ def test_pos_seeded_with_exact_money(client):
         assert line_sum == Decimal(p["total_amount"])
 
     assert pos["PO-2026-1001"]["status"] == "OPEN"
-    assert pos["PO-2026-1001"]["total_amount"] == "10600.00"
+    assert pos["PO-2026-1001"]["total_amount"] == "848000.00"
     split = pos["PO-2026-1002"]
     assert split["status"] == "PARTIALLY_INVOICED"
     assert Decimal(split["invoiced_amount_to_date"]) * 2 == Decimal(split["total_amount"])
@@ -51,7 +51,7 @@ def test_pos_seeded_with_exact_money(client):
 
 def test_po_filters_and_lookup(client):
     assert len(client.get("/api/pos", params={"status": "OPEN"}).json()) == 6
-    assert client.get("/api/pos/PO-2026-1003").json()["total_amount"] == "10500.00"
+    assert client.get("/api/pos/PO-2026-1003").json()["total_amount"] == "840000.00"
     assert client.get("/api/pos/PO-9999").status_code == 404
 
 

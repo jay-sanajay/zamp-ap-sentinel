@@ -13,7 +13,7 @@ from .schemas_llm import WAIVABLE_RULES
 from .validator import parse_money
 
 DEFAULT_PCT = Decimal("2.00")
-DEFAULT_ABS = Decimal("100.00")
+DEFAULT_ABS = Decimal("8000.00")
 
 
 def clean_override(raw: dict[str, Any]) -> dict[str, Any]:

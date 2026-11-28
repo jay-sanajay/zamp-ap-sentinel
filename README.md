@@ -5,7 +5,7 @@
 AP Sentinel reads a vendor invoice (clean PDF or scan), matches it to a purchase order, checks the money
 to the cent, screens for duplicates and fraud signals, and returns **APPROVED**, **NEEDS_REVIEW** or
 **REJECTED** with a plain-English explanation and, when needed, a ready-to-send vendor email. AP managers
-resolve exceptions in the UI and can teach the system a rule ("accept freight up to $75 from this vendor")
+resolve exceptions in the UI and can teach the system a rule ("accept freight up to ₹6,000 from this vendor")
 that it applies to every future invoice.
 
 > Built for the Zamp AI Solutions Analyst case study, PS-1 (Finance / AP).
@@ -69,8 +69,8 @@ These are the assumptions the logic is built on.
 | 1 | Input | One invoice per PDF, up to 10 MB; text-based or scanned. Invoices arrive by email, so a forwarded `.eml` is accepted and every attached PDF becomes its own run | Stage 1 rejects non-PDF (415), oversize (413), corrupt files; `engine/email_intake.py` |
 | 2 | Data | The seeded vendor master and PO table stand in for the ERP/spreadsheet and are the system of record | `backend/app/seed.py`, Procurement Ledger view |
 | 3 | Money | All arithmetic is exact `Decimal` to the cent; any non-zero delta is reported, not rounded away | Stage 3, `money.py` |
-| 4 | Tolerance | Default per vendor is the smaller of 2% and $100 of the PO-priced amount; vendors can carry their own | Stage 5, vendor table |
-| 5 | Tax & freight | POs are issued net of sales tax / VAT. Tax may be added on top or embedded in prices ("VAT included"); either way the math reconciles the printed totals and only the net amount consumes the PO. A tax rate above 25% is flagged. Freight is not on POs, so it counts as variance unless a learned policy allows it | Stages 3 and 5 |
+| 4 | Tolerance | Default per vendor is the smaller of 2% and ₹8,000 of the PO-priced amount; vendors can carry their own | Stage 5, vendor table |
+| 5 | Tax & freight | POs are issued net of GST. Tax may be added on top or embedded in prices ("GST included"); either way the math reconciles the printed totals and only the net amount consumes the PO. A tax rate above 40% is flagged. Freight is not on POs, so it counts as variance unless a learned policy allows it | Stages 3 and 5 |
 | 5b | Bundled lines | A vendor may collapse an itemised PO into one summary line. That is accepted only if the bundled value equals the PO (or its open balance) within tolerance; otherwise the line is unmatched and goes to review | Stage 5 `check_variance` |
 | 6 | Split billing | Vendors may bill a PO in parts; cumulative invoiced may not exceed PO total + tolerance | Stage 5 drawdown, Ledger bars |
 | 7 | Exact duplicates | Same file hash, or same vendor + same invoice number after normalisation (`INV 8841` = `INV-8841`), is rejected | Stage 4 tier 1 |
@@ -80,7 +80,7 @@ These are the assumptions the logic is built on.
 | 11 | Closed/expired POs | Closed PO → reject; expired but open → review | Stage 5 |
 | 12 | Scope | APPROVED means "ready to pay" and draws down the PO; payment execution and ERP posting are out of scope | Stage 6 |
 | 13 | Human control | Reviewers can resolve NEEDS_REVIEW, or override an automatic rejection once; every action is audited | `/resolve`, HUMAN_REVIEW event |
-| 14 | AI cost | Runs on the Gemini free tier; costs are shown as a paid-equivalent estimate ($0.30 / $2.50 per 1M tokens) | Decision card, Dashboard |
+| 14 | AI cost | Runs on the Gemini free tier; costs are shown as a paid-equivalent estimate (₹26.40 / ₹220.00 per 1M tokens, assuming ₹88 per US dollar of list price) | Decision card, Dashboard |
 | 15 | Demo persistence | SQLite; on Render's free tier the disk is ephemeral, so the demo re-seeds itself after a restart | `render.yaml` |
 
 ---
@@ -98,12 +98,12 @@ manual upload (one click each under *Quick Demo Samples*). Run them in order aft
 | 04 | Implicit PO: Cobalt, no PO number | **APPROVED** | Gemini infers PO-2026-1003 over a decoy PO from the same vendor; choice verified against the candidate list |
 | 05 | Closed PO: Northfield | **REJECTED** | Billing against a closed, expired PO |
 | 06 | Suspended Vendor: Meridian | **REJECTED** | Valid PO but vendor suspended; remit account also changed |
-| 07 | Corrupt Math: Cobalt | **NEEDS_REVIEW** | Total overstated by exactly 50.00; vendor email cites the figures |
-| 08 | Freight Variance: Cobalt | **NEEDS_REVIEW** | 60.00 freight vs 36.00 tolerance. HITL demo: approve + teach "accept freight up to $75" → next similar invoice auto-approves |
-| 09 | Scanned (Vision OCR): Cobalt, $900 on PO-2026-1005 | **APPROVED** with Gemini · NEEDS_REVIEW offline | Image-only PDF routed to vision extraction |
-| 10 | Freight Follow-up: Cobalt, no PO number, 60.00 freight | **APPROVED** after the 08 rule · NEEDS_REVIEW before | Learned policy: a fresh invoice (not a re-upload, which would be an exact duplicate) passes under the taught $75 freight limit |
-| 11 | Bundled + Sales Tax: Northfield, PO-2026-1007 | **APPROVED** | One summary line for an itemised PO plus 8.25% tax on top: the bundle is matched to the PO value and only the 6,600.00 net amount draws the PO |
-| 12 | VAT-Inclusive: Apex, PO-2026-1008 | **APPROVED** | Tax embedded in prices ("VAT included"): totals reconcile without counting tax twice; goods compared to the PO net of VAT |
+| 07 | Corrupt Math: Cobalt | **NEEDS_REVIEW** | Total overstated by exactly ₹4,000.00; vendor email cites the figures |
+| 08 | Freight Variance: Cobalt | **NEEDS_REVIEW** | ₹4,800 freight vs ₹2,880 tolerance. HITL demo: approve + teach "accept freight up to ₹6,000" → next similar invoice auto-approves |
+| 09 | Scanned (Vision OCR): Cobalt, ₹72,000 on PO-2026-1005 | **APPROVED** with Gemini · NEEDS_REVIEW offline | Image-only PDF routed to vision extraction |
+| 10 | Freight Follow-up: Cobalt, no PO number, ₹4,800 freight | **APPROVED** after the 08 rule · NEEDS_REVIEW before | Learned policy: a fresh invoice (not a re-upload, which would be an exact duplicate) passes under the taught ₹6,000 freight limit |
+| 11 | Bundled + GST: Northfield, PO-2026-1007 | **APPROVED** | One summary line for an itemised PO plus 18% GST on top: the bundle is matched to the PO value and only the ₹5,28,000.00 net amount draws the PO |
+| 12 | GST-Inclusive: Apex, PO-2026-1008 | **APPROVED** | Tax embedded in prices ("GST included"): totals reconcile without counting tax twice; goods compared to the PO net of GST |
 | 13 | Email: No Invoice # / Date (Cobalt, `.eml`) | **NEEDS_REVIEW** | Arrives as a vendor email; the attached PDF has no invoice number or date, so both are named and a reissue request is drafted |
 | — | Any file uploaded twice | **REJECTED** | Exact duplicate by SHA-256 |
 

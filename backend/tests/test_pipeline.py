@@ -45,15 +45,15 @@ async def test_demo_suite(db, invoice_files):
                                    .order_by(RunStageEvent.stage_index))).scalars().all()
         assert [s.stage_index for s in stages] == [1, 2, 3, 4, 5, 6]
         assert all(s.status.value != "RUNNING" for s in stages)
-        assert run.total_cost_usd == D("0")  # offline engine is free
+        assert run.total_cost_inr == D("0")  # offline engine is free
         if expected != "APPROVED":
             assert run.drafted_action_email or expected == "NEEDS_REVIEW" and "MISSING_FIELDS" in must_have
 
     pos = {p.po_number: p for p in (await db.execute(
         select(PurchaseOrder).execution_options(populate_existing=True))).scalars()}
     assert pos["PO-2026-1001"].status == POStatus.CLOSED  # happy path drew it down fully
-    assert pos["PO-2026-1002"].invoiced_amount_to_date == D("24000.00")  # split PO completed
-    assert pos["PO-2026-1003"].invoiced_amount_to_date == D("10500.00")  # implicit match drew down 1003
+    assert pos["PO-2026-1002"].invoiced_amount_to_date == D("1920000.00")  # split PO completed
+    assert pos["PO-2026-1003"].invoiced_amount_to_date == D("840000.00")  # implicit match drew down 1003
     assert pos["PO-2026-1005"].invoiced_amount_to_date == D("0.00")  # decoy untouched, reviews don't draw
     assert pos["PO-2026-1006"].invoiced_amount_to_date == D("0.00")  # suspended vendor never paid
 

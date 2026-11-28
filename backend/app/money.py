@@ -1,5 +1,6 @@
 """Exact money handling. Floats are never used for currency anywhere in AP Sentinel."""
 
+import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from sqlalchemy import Numeric, String
@@ -20,6 +21,35 @@ def to_money(value) -> Decimal:
         except InvalidOperation as exc:
             raise ValueError(f"Not a money value: {value!r}") from exc
     return d.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def group_indian(digits: str) -> str:
+    """"12345678" -> "1,23,45,678" (last three digits, then pairs)."""
+    if len(digits) <= 3:
+        return digits
+    head, tail = digits[:-3], digits[-3:]
+    pairs = []
+    while head:
+        pairs.append(head[-2:])
+        head = head[:-2]
+    return ",".join([*reversed(pairs), tail])
+
+
+def fmt_money(value, currency: str | None = None) -> str:
+    """Display form for messages: ₹1,23,456.00, or "USD 1,23,456.00" for a foreign-currency invoice."""
+    d = to_money(value)
+    whole, frac = f"{abs(d):.2f}".split(".")
+    code = (currency or "INR").strip().upper()
+    prefix = "₹" if code == "INR" else f"{code} "
+    return f"{'-' if d < 0 else ''}{prefix}{group_indian(whole)}.{frac}"
+
+
+_WRONG_RUPEE = re.compile("(?:†|\\bINR\\b|\\bRs\\.)[ \\t]*(?=\\d)")
+
+
+def restore_rupee_sign(text: str) -> str:
+    """Small models sometimes write a dagger, "INR" or "Rs." where the rupee sign belongs before an amount."""
+    return _WRONG_RUPEE.sub("₹", text)
 
 
 class Money(TypeDecorator):

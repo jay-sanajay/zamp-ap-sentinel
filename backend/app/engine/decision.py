@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import RunStatus, StageStatus
-from ..money import to_money
+from ..money import fmt_money, to_money
 from .context import RunContext, Severity, StageResult
 from .drawdown import DrawdownConflict, apply_po_drawdown
 from .llm import LLMError, OfflineLLM, get_llm
@@ -48,20 +48,25 @@ def confidence_score(ctx: RunContext) -> Decimal:
 
 def narrative_facts(ctx: RunContext, status: RunStatus) -> dict[str, Any]:
     data = ctx.extracted or {}
+
+    def shown(key: str) -> str | None:  # amounts reach the writer already formatted
+        value = ctx.money.get(key)
+        return None if value is None else fmt_money(value, data.get("currency"))
+
     return {
         "decision": status.value,
         "vendor": ctx.vendor_name or data.get("vendor_name"),
         "invoice_number": data.get("invoice_number"),
         "invoice_date": data.get("invoice_date"),
         "currency": data.get("currency"),
-        "grand_total": str(ctx.money["grand_total"]) if ctx.money.get("grand_total") is not None else None,
+        "grand_total": shown("grand_total"),
         "po_number": ctx.po_number,
         "po_match_method": ctx.po_match_method,
-        "tax": {"amount": str(ctx.money["tax_amount"]) if ctx.money.get("tax_amount") is not None else None,
+        "tax": {"amount": shown("tax_amount"),
                 "treatment": (ctx.math_audit or {}).get("tax_treatment"),
-                "po_amount_net_of_tax": str(ctx.money["po_amount"]) if ctx.money.get("po_amount") is not None else None},
+                "po_amount_net_of_tax": shown("po_amount")},
         "issues": [
-            {k: v for k, v in viol.as_dict().items() if k in ("code", "severity", "message", "expected", "actual", "delta")}
+            {k: v for k, v in viol.as_dict().items() if k in ("code", "severity", "message")}
             for viol in ctx.violations if viol.severity != Severity.INFO
         ],
     }

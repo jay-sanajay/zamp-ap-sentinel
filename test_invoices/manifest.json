@@ -32,12 +32,12 @@
   {
     "file": "07_math_error_cobalt.pdf",
     "expected": "NEEDS_REVIEW",
-    "scenario": "Total Due overstated by 50.00 vs subtotal + tax + freight"
+    "scenario": "Total Due overstated by \u20b94,000.00 vs subtotal + tax + freight"
   },
   {
     "file": "08_freight_variance_cobalt.pdf",
     "expected": "NEEDS_REVIEW",
-    "scenario": "Partial bill with 60.00 freight not on PO (tolerance 36.00)"
+    "scenario": "Partial bill with \u20b94,800.00 freight not on PO (tolerance \u20b92,880.00)"
   },
   {
     "file": "09_scanned_cobalt_vision.pdf",
@@ -47,17 +47,17 @@
   {
     "file": "10_freight_followup_cobalt.pdf",
     "expected": "NEEDS_REVIEW before rule / APPROVED after rule",
-    "scenario": "Next Cobalt invoice with 60.00 freight and no PO number: implicit match to PO-2026-1005 + learned freight rule"
+    "scenario": "Next Cobalt invoice with \u20b94,800.00 freight and no PO number: implicit match to PO-2026-1005 + learned freight rule"
   },
   {
-    "file": "11_bundled_sales_tax_northfield.pdf",
+    "file": "11_bundled_gst_northfield.pdf",
     "expected": "APPROVED",
-    "scenario": "One bundled line for itemised PO-2026-1007 + 8.25% sales tax on top: bundle matched to the PO, drawn down net of tax"
+    "scenario": "One bundled line for itemised PO-2026-1007 + 18% GST on top: bundle matched to the PO, drawn down net of tax"
   },
   {
-    "file": "12_vat_inclusive_apex.pdf",
+    "file": "12_gst_inclusive_apex.pdf",
     "expected": "APPROVED",
-    "scenario": "Prices include 20% VAT (embedded tax): total = subtotal; goods compared to PO-2026-1008 net of VAT"
+    "scenario": "Prices include 18% GST (embedded tax): total = subtotal; goods compared to PO-2026-1008 net of GST"
   },
   {
     "file": "13_email_missing_number_and_date_cobalt.eml",

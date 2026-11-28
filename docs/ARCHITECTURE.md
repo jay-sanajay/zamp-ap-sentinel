@@ -5,7 +5,7 @@ All currency is `decimal.Decimal`, quantised to 2dp with ROUND_HALF_UP (`app/mon
 Columns use a `Money` type that is a true `NUMERIC(12, 2)` on Postgres. SQLite has no exact
 decimal storage (NUMERIC affinity can coerce to REAL), so on SQLite the same column persists the
 canonical string and converts back to `Decimal` on read. JSON columns serialise Decimals as strings,
-and the API returns money as JSON strings (`"10600.00"`), never floats. LLMs extract numbers;
+and the API returns money as JSON strings (`"848000.00"`), never floats. LLMs extract numbers;
 Python does all arithmetic.
 
 ## Data model
@@ -47,7 +47,7 @@ invalid file). Any REVIEW violation -> NEEDS_REVIEW (math mismatch, missing fiel
 change, PO overdrawn, price/freight variance, unmatched line, expired PO, low confidence). Otherwise APPROVED.
 Learned policies can waive only REVIEW-level codes, never BLOCK ones.
 
-**Tolerance.** `min(pct% of base, abs cap)`; defaults 2% / $100 from the vendor record, overridable by
+**Tolerance.** `min(pct% of base, abs cap)`; defaults 2% / ₹8,000 from the vendor record, overridable by
 learned rules (global first, then vendor-specific). Split-PO: `invoiced_to_date + grand_total <= total + tolerance`.
 Variance: (invoiced goods - PO-priced goods) + (freight beyond the learned freight allowance).
 
@@ -59,12 +59,12 @@ result is re-validated against the same Pydantic model (`engine/schemas_llm.py`)
 on 429 / 408 / 5xx / transport errors (5 attempts; free-tier rate limits are common), other 4xx fail fast.
 Blocked prompts and SAFETY finishes raise a refusal that routes the run to review.
 
-**Cost metadata ("Free Tier").** Actual spend on the free tier is $0. Tokens are still metered per call
+**Cost metadata ("Free Tier").** All business amounts are in rupees (INR). Actual spend on the free tier is ₹0. Tokens are still metered per call
 (`prompt_token_count` in; `candidates_token_count + thoughts_token_count` out) and priced in Decimal at a
-flat paid-equivalent estimate of $0.30 per 1M input and $2.50 per 1M output tokens. That estimate is what
-`total_cost_usd` holds. `/api/health`, run summaries, SSE events and `/api/metrics` carry
-`billing_tier: "Free Tier"`; metrics report `actual_llm_spend_usd` (0.00) next to
-`estimated_paid_equivalent_usd`.
+flat paid-equivalent estimate of ₹26.40 per 1M input and ₹220.00 per 1M output tokens (list price at an assumed ₹88 per US dollar). That estimate is what
+`total_cost_inr` holds. `/api/health`, run summaries, SSE events and `/api/metrics` carry
+`billing_tier: "Free Tier"`; metrics report `actual_llm_spend_inr` (0.00) next to
+`estimated_paid_equivalent_inr`.
 
 **Offline mode.** Without `GEMINI_API_KEY` (or `LLM_MODE=offline`) an `OfflineLLM` stands in: a regex
 parser for the demo invoice layout, SKU-overlap PO matching and templated text, zero cost. It cannot read
@@ -81,7 +81,7 @@ scans, so the VISION_OCR invoice goes to review offline. Tests always use it.
 | POST | /api/invoices/{id}/resolve | `{action: APPROVE/REJECT, reviewer, note, policy_rule, policy_scope: VENDOR/GLOBAL}` |
 | GET | /api/policies | active learned rules (`?include_inactive=true`) |
 | DELETE | /api/policies/{id} | deactivate (soft delete) |
-| GET | /api/metrics | dollars protected, auto-approval rate, avg latency, hours saved, LLM spend |
+| GET | /api/metrics | amount protected, auto-approval rate, avg latency, hours saved, LLM spend |
 | GET | /api/samples | demo PDFs in `/test_invoices` with label, highlight tag and expected outcome |
 | POST | /api/samples/{name}/run | runs a demo PDF through the exact upload path (`_start_run`); name is whitelisted |
 

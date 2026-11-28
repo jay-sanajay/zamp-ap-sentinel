@@ -8,12 +8,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..models import StageStatus
-from ..money import to_money
+from ..money import fmt_money, to_money
 from .context import RunContext, Severity, StageResult
 
 STAGE = "MATH_AUDIT"
 ZERO = Decimal("0.00")
-MAX_TAX_RATE_PCT = Decimal("25.00")  # above any US sales tax or common VAT/GST rate
+MAX_TAX_RATE_PCT = Decimal("40.00")  # the highest Indian GST slab
 MANDATORY = ("vendor_name", "invoice_number", "invoice_date", "grand_total")
 
 
@@ -22,7 +22,9 @@ def parse_money(value: Any) -> Decimal | None:
         return None
     if isinstance(value, (int, Decimal)):
         return to_money(value)
-    s = re.sub(r"[^\d.\-()]", "", str(value))
+    # "Rs. 6,000/-" is ordinary Indian notation: drop the marker (and its dot) and the trailing "/-".
+    s = re.sub(r"(?i)\brs\.?|\binr\b|/-", "", str(value))
+    s = re.sub(r"[^\d.\-()]", "", s)
     if s.startswith("(") and s.endswith(")"):  # accounting negative
         s = "-" + s[1:-1]
     try:
@@ -54,9 +56,11 @@ def audit_math(
     freight: Decimal | None,
     grand_total: Decimal | None,
     tax_inclusive: bool = False,
+    currency: str | None = None,
 ) -> dict[str, Any]:
     """Recompute every total. Returns an audit dict with exact string deltas and an issues list."""
     issues: list[dict[str, str]] = []
+    f = lambda d: fmt_money(d, currency)  # noqa: E731
     line_checks = []
     line_sum = ZERO
     for i, li in enumerate(lines, start=1):
@@ -69,7 +73,7 @@ def audit_math(
             line_checks.append({"line": i, "expected": str(expected), "stated": str(total), "delta": str(delta)})
             if delta != ZERO:
                 issues.append({
-                    "code": "LINE_MATH", "message": f"Line {i}: {qty} x {unit} = {expected}, invoice states {total}",
+                    "code": "LINE_MATH", "message": f"Line {i}: {qty} x {f(unit)} = {f(expected)}, invoice states {f(total)}",
                     "expected": str(expected), "actual": str(total), "delta": str(delta),
                 })
         elif total is None:
@@ -86,24 +90,24 @@ def audit_math(
         if subtotal_delta != ZERO:
             issues.append({
                 "code": "SUBTOTAL_MISMATCH",
-                "message": f"Line items sum to {line_sum} but stated subtotal is {subtotal} (off by {subtotal_delta})",
+                "message": f"Line items sum to {f(line_sum)} but stated subtotal is {f(subtotal)} (off by {f(subtotal_delta)})",
                 "expected": str(line_sum), "actual": str(subtotal), "delta": str(subtotal_delta),
             })
 
     computed_total = None
     total_delta = None
     if effective_subtotal is not None:
-        # Embedded (VAT-inclusive) tax is already inside the subtotal, so it is not added again.
+        # Embedded (GST-inclusive) tax is already inside the subtotal, so it is not added again.
         computed_total = effective_subtotal + freight_v + (ZERO if tax_inclusive else tax_v)
         if grand_total is not None:
             total_delta = grand_total - computed_total
             if total_delta != ZERO:
-                formula = (f"Subtotal {effective_subtotal} (tax {tax_v} included) + freight {freight_v}"
-                           if tax_inclusive else f"Subtotal {effective_subtotal} + tax {tax_v} + freight {freight_v}")
+                formula = (f"Subtotal {f(effective_subtotal)} (tax {f(tax_v)} included) + freight {f(freight_v)}"
+                           if tax_inclusive else f"Subtotal {f(effective_subtotal)} + tax {f(tax_v)} + freight {f(freight_v)}")
                 issues.append({
                     "code": "TOTAL_MISMATCH",
-                    "message": (f"{formula} = {computed_total}"
-                                f" but invoice total is {grand_total} (off by {total_delta})"),
+                    "message": (f"{formula} = {f(computed_total)}"
+                                f" but invoice total is {f(grand_total)} (off by {f(total_delta)})"),
                     "expected": str(computed_total), "actual": str(grand_total), "delta": str(total_delta),
                 })
 
@@ -155,11 +159,11 @@ async def run(ctx: RunContext) -> StageResult:
     tax = ctx.money["tax_amount"]
     tax_inclusive = data.get("tax_inclusive") is True
     ctx.money["tax_inclusive"] = tax_inclusive
-    # POs are issued net of sales tax / VAT (assumption A-tax): the amount that consumes a PO is the
+    # POs are issued net of GST (assumption A-tax): the amount that consumes a PO is the
     # invoice total minus its tax, whether that tax is added on top or embedded in the prices.
     ctx.money["po_amount"] = (grand_total - tax) if grand_total is not None and tax else grand_total
     audit = audit_math(ctx.lines, ctx.money["subtotal"], tax, ctx.money["shipping_freight"], grand_total,
-                       tax_inclusive=tax_inclusive)
+                       tax_inclusive=tax_inclusive, currency=data.get("currency"))
     audit["missing_fields"] = missing
     audit["po_amount"] = None if ctx.money["po_amount"] is None else str(ctx.money["po_amount"])
 
@@ -169,7 +173,7 @@ async def run(ctx: RunContext) -> StageResult:
         audit["effective_tax_rate_pct"] = None if rate is None else str(rate)
         if tax < ZERO or rate is None or rate > MAX_TAX_RATE_PCT:
             ctx.flag("TAX_RATE_UNUSUAL", Severity.REVIEW, STAGE,
-                     f"Tax {tax} is {rate if rate is not None else 'n/a'}% of the taxable amount; "
+                     f"Tax {fmt_money(tax, data.get('currency'))} is {rate if rate is not None else 'n/a'}% of the taxable amount; "
                      f"expected between 0% and {MAX_TAX_RATE_PCT}%",
                      expected=f"0-{MAX_TAX_RATE_PCT}%", actual=f"{rate}%" if rate is not None else None)
     ctx.math_audit = audit

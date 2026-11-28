@@ -109,7 +109,7 @@ async def health(session: AsyncSession = Depends(get_session)) -> HealthOut:
         llm_engine="gemini" if settings.use_live_llm else "offline",
         llm_provider="Google Gemini (google-genai)",
         billing_tier=settings.billing_tier,
-        cost_basis="estimated paid-equivalent at $0.30/MTok in, $2.50/MTok out; actual spend $0 on Free Tier",
+        cost_basis="estimated paid-equivalent at ₹26.40/MTok in, ₹220.00/MTok out; actual spend ₹0 on Free Tier",
         server_time=datetime.now(timezone.utc).isoformat(),
     )
 

@@ -2,7 +2,11 @@
 
 from decimal import Decimal as D
 
+import pytest
+
 from app.engine.costs import CostMeter, Usage, call_cost
+from app.engine.llm import OfflineLLM
+from app.money import fmt_money, restore_rupee_sign
 from app.engine.matcher import allowed_tolerance, check_variance
 from app.engine.validator import audit_math, parse_money
 
@@ -81,13 +85,39 @@ def test_price_variance_and_unmatched_line():
 
 
 def test_paid_equivalent_cost_is_exact():
-    # Free Tier: actual spend $0; estimate at $0.30/MTok in, $2.50/MTok out
-    assert call_cost("gemini-3.5-flash-lite", 1_000_000, 0) == D("0.300000")
-    assert call_cost("gemini-3.8-flash", 0, 1_000_000) == D("2.500000")
-    assert call_cost("gemini-3.5-flash-lite", 1_000, 500) == D("0.001550")  # 0.0003 + 0.00125
+    # Free Tier: actual spend $0; estimate at ₹26.40/MTok in, ₹220.00/MTok out
+    assert call_cost("gemini-3.5-flash-lite", 1_000_000, 0) == D("26.400000")
+    assert call_cost("gemini-3.8-flash", 0, 1_000_000) == D("220.000000")
+    assert call_cost("gemini-3.5-flash-lite", 1_000, 500) == D("0.136400")  # 0.0264 + 0.11
     assert call_cost("offline", 10_000, 10_000) == D("0")
     m = CostMeter()
     m.add(Usage("gemini-3.5-flash-lite", 12_345, 678))
     m.add(Usage("gemini-3.5-flash-lite", 3_000, 400))
-    # (15_345 * 0.30 + 1_078 * 2.50) / 1M = 0.0046035 + 0.002695 = 0.0072985 -> rounded once, half-up
-    assert m.total_usd == D("0.007299")
+    # (15_345 * 26.40 + 1_078 * 220.00) / 1M = 0.405108 + 0.237160
+    assert m.total_inr == D("0.642268")
+
+
+def test_rupee_display_uses_indian_grouping():
+    assert fmt_money(D("999.00")) == "₹999.00"
+    assert fmt_money(D("100000")) == "₹1,00,000.00"
+    assert fmt_money(D("12345678.5"), "INR") == "₹1,23,45,678.50"
+    assert fmt_money(D("-4800")) == "-₹4,800.00"
+    assert fmt_money(D("1234.5"), "usd") == "USD 1,234.50"
+
+
+@pytest.mark.parametrize("raw", ["Rs. 6,000", "Rs.6,000/-", "₹6,000.00", "INR 6,000", "6,000/-"])
+def test_indian_money_notation_parses_exactly(raw):
+    assert parse_money(raw) == D("6000.00")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("note", ["accept freight up to ₹6,000", "Freight up to Rs. 6,000 is fine",
+                                  "allow freight under INR 6000"])
+async def test_offline_policy_parser_reads_rupee_limits(note):
+    out, _ = await OfflineLLM().parse_policy(note, None)
+    assert out["max_freight_abs"] == "6000.00" and out["tolerance_abs"] is None
+
+
+def test_model_written_text_always_shows_the_rupee_sign():
+    raw = "Total †6,23,040.00, freight INR 4,800.00, limit Rs. 6,000. Currency: INR."
+    assert restore_rupee_sign(raw) == "Total ₹6,23,040.00, freight ₹4,800.00, limit ₹6,000. Currency: INR."

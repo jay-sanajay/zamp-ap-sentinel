@@ -120,27 +120,27 @@ async def _po(db, number):
 
 @pytest.mark.anyio
 async def test_bundled_single_line_with_separate_tax_approves_net_of_tax(db, invoice_files):
-    """One bundled line for the whole PO, sales tax added on top: matches the PO and draws down net of tax."""
+    """One bundled line for the whole PO, GST added on top: matches the PO and draws down net of tax."""
     def patch(d):
         d.update(line_items=[{"sku": None, "description": "Safety equipment bundle", "qty": "1",
-                              "unit_price": "10600.00", "total": "10600.00"}],
-                 subtotal="10600.00", tax_amount="874.50", shipping_freight="0.00", grand_total="11474.50")
+                              "unit_price": "848000.00", "total": "848000.00"}],
+                 subtotal="848000.00", tax_amount="69960.00", shipping_freight="0.00", grand_total="917960.00")
     set_llm(PatchedLLM(patch))
     run, stages = await _process(db, invoice_files / HAPPY)
     assert run.status == RunStatus.APPROVED, run.rule_violations
-    assert run.grand_total == D("11474.50")
+    assert run.grand_total == D("917960.00")
     po_stage = next(s for s in stages if s.stage_name == "PO_MATCH")
     assert po_stage.detail_json["variance"]["bundled"]["matched_against"] == "full PO"
-    assert po_stage.detail_json["drawdown"]["this_invoice"] == "10600.00"  # tax never consumes the PO
-    assert (await _po(db, "PO-2026-1001")).invoiced_amount_to_date == D("10600.00")
+    assert po_stage.detail_json["drawdown"]["this_invoice"] == "848000.00"  # tax never consumes the PO
+    assert (await _po(db, "PO-2026-1001")).invoiced_amount_to_date == D("848000.00")
 
 
 @pytest.mark.anyio
 async def test_bundled_line_that_does_not_match_the_po_goes_to_review(db, invoice_files):
     def patch(d):
         d.update(line_items=[{"sku": None, "description": "Misc services", "qty": "1",
-                              "unit_price": "9000.00", "total": "9000.00"}],
-                 subtotal="9000.00", tax_amount=None, shipping_freight="0.00", grand_total="9000.00")
+                              "unit_price": "720000.00", "total": "720000.00"}],
+                 subtotal="720000.00", tax_amount=None, shipping_freight="0.00", grand_total="720000.00")
     set_llm(PatchedLLM(patch))
     run, _ = await _process(db, invoice_files / HAPPY)
     assert run.status == RunStatus.NEEDS_REVIEW and "UNMATCHED_LINE" in _codes(run)
@@ -148,25 +148,25 @@ async def test_bundled_line_that_does_not_match_the_po_goes_to_review(db, invoic
 
 @pytest.mark.anyio
 async def test_vat_inclusive_prices_reconcile_and_compare_net(db, invoice_files):
-    """Embedded VAT: lines already include tax, total = subtotal; goods compare to the PO net of the VAT."""
+    """Embedded GST: lines already include tax, total = subtotal; goods compare to the PO net of the VAT."""
     def patch(d):
-        # PO-1001 is 10,600.00 net; same goods billed VAT-inclusive at 20% -> 12,720.00 with 2,120.00 VAT inside
-        d.update(line_items=[{"sku": None, "description": "Safety equipment bundle (VAT incl.)", "qty": "1",
-                              "unit_price": "12720.00", "total": "12720.00"}],
-                 subtotal="12720.00", tax_amount="2120.00", tax_inclusive=True, shipping_freight="0.00",
-                 grand_total="12720.00")
+        # PO-1001 is 8,48,000 net; same goods billed GST-inclusive at 20% -> 10,17,600 with 1,69,600 inside
+        d.update(line_items=[{"sku": None, "description": "Safety equipment bundle (GST incl.)", "qty": "1",
+                              "unit_price": "1017600.00", "total": "1017600.00"}],
+                 subtotal="1017600.00", tax_amount="169600.00", tax_inclusive=True, shipping_freight="0.00",
+                 grand_total="1017600.00")
     set_llm(PatchedLLM(patch))
     run, _ = await _process(db, invoice_files / HAPPY)
     assert not {"TOTAL_MISMATCH", "PO_OVERDRAWN", "PRICE_VARIANCE"} & _codes(run), run.rule_violations
     assert run.status == RunStatus.APPROVED
-    assert run.math_audit["tax_treatment"] == "embedded" and run.math_audit["po_amount"] == "10600.00"
-    assert (await _po(db, "PO-2026-1001")).invoiced_amount_to_date == D("10600.00")
+    assert run.math_audit["tax_treatment"] == "embedded" and run.math_audit["po_amount"] == "848000.00"
+    assert (await _po(db, "PO-2026-1001")).invoiced_amount_to_date == D("848000.00")
 
 
 @pytest.mark.anyio
 async def test_implausible_tax_rate_is_flagged(db, invoice_files):
     def patch(d):
-        d.update(tax_amount="5300.00", grand_total="15900.00")  # 50% "tax" on 10,600 of goods
+        d.update(tax_amount="424000.00", grand_total="1272000.00")  # 50% "tax" on 8,48,000 of goods
     set_llm(PatchedLLM(patch))
     run, _ = await _process(db, invoice_files / HAPPY)
     assert "TAX_RATE_UNUSUAL" in _codes(run) and run.status == RunStatus.NEEDS_REVIEW
@@ -275,19 +275,19 @@ def _run_sample(client, name):
 
 
 def test_sample_11_bundled_line_with_sales_tax_is_approved_net_of_tax(client, invoice_files):
-    _, ev = _run_sample(client, "11_bundled_sales_tax_northfield.pdf")
+    _, ev = _run_sample(client, "11_bundled_gst_northfield.pdf")
     assert ev["status"] == "APPROVED", ev["violations"]
     po = client.get("/api/pos/PO-2026-1007").json()
-    assert po["invoiced_amount_to_date"] == "6600.00" and po["status"] == "CLOSED"  # 544.50 tax not drawn
+    assert po["invoiced_amount_to_date"] == "528000.00" and po["status"] == "CLOSED"  # 95,040 GST not drawn
 
 
 def test_sample_12_vat_inclusive_is_approved_and_draws_net(client, invoice_files):
-    body, ev = _run_sample(client, "12_vat_inclusive_apex.pdf")
+    body, ev = _run_sample(client, "12_gst_inclusive_apex.pdf")
     assert ev["status"] == "APPROVED", ev["violations"]
     detail = client.get(f"/api/invoices/{body['run_id']}").json()
     assert detail["math_audit"]["tax_treatment"] == "embedded"
     assert detail["extracted_data"]["tax_inclusive"] is True
-    assert client.get("/api/pos/PO-2026-1008").json()["invoiced_amount_to_date"] == "3600.00"
+    assert client.get("/api/pos/PO-2026-1008").json()["invoiced_amount_to_date"] == "288000.00"
 
 
 def test_sample_13_email_with_missing_number_and_date(client, invoice_files):
@@ -341,10 +341,10 @@ def test_full_demo_order_with_new_samples_keeps_every_expectation(client, invoic
         assert _run_sample(client, name)[1]["status"] == status, name
     rid = client.get("/api/invoices").json()[0]["id"]
     client.post(f"/api/invoices/{rid}/resolve", json={
-        "action": "APPROVE", "policy_rule": "For Cobalt Cloud, accept freight up to $75 without review."})
+        "action": "APPROVE", "policy_rule": "For Cobalt Cloud, accept freight up to ₹6,000 without review."})
     for name, status in [("10_freight_followup_cobalt.pdf", "APPROVED"),
-                         ("11_bundled_sales_tax_northfield.pdf", "APPROVED"),
-                         ("12_vat_inclusive_apex.pdf", "APPROVED"),
+                         ("11_bundled_gst_northfield.pdf", "APPROVED"),
+                         ("12_gst_inclusive_apex.pdf", "APPROVED"),
                          ("13_email_missing_number_and_date_cobalt.eml", "NEEDS_REVIEW"),
                          ("02_near_duplicate_blueriver.pdf", "REJECTED")]:
         assert _run_sample(client, name)[1]["status"] == status, name

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import InvoiceRun, RunStatus, StageStatus, Vendor, VendorStatus
+from ..money import fmt_money
 from .context import RunContext, Severity, StageResult
 from .validator import parse_date, parse_money, parse_qty
 
@@ -193,7 +194,7 @@ async def run(ctx: RunContext, session: AsyncSession) -> StageResult:
     for d in dups["tier2"]:
         ctx.flag("NEAR_DUPLICATE", Severity.REVIEW, STAGE,
                  (f"Possible re-billing: matches run #{d['run_id']} ({d['invoice_number']}) - same total "
-                  f"{d['grand_total']}, {d['days_apart']} days apart, {int(d['line_overlap'] * 100)}% line overlap"),
+                  f"{fmt_money(d['grand_total'], data.get('currency'))}, {d['days_apart']} days apart, {int(d['line_overlap'] * 100)}% line overlap"),
                  expected=d["invoice_number"], actual=data.get("invoice_number"))
 
     return StageResult(ctx.stage_status(STAGE), detail)
